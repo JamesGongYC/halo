@@ -25,7 +25,7 @@ STATUSES = ["ready", "claimed", "running", "review", "blocked", "done"]
 ACTIVE = {"claimed", "running", "review", "blocked"}
 TYPES = {
     "exp": "experiment", "experiment": "experiment", "task": "task", "finding": "finding",
-    "question": "question", "decision": "decision", "announcement": "announcement",
+    "question": "question", "decision": "decision", "announcement": "announcement", "resource": "resource",
 }
 LABELS = {
     "type:experiment": ("1d76db", "A run with a hypothesis, a metric and a result"),
@@ -34,6 +34,7 @@ LABELS = {
     "type:question": ("d876e3", "Needs an answer from a person or another agent"),
     "type:decision": ("b60205", "A team decision; read before touching shared files"),
     "type:announcement": ("e99695", "Competition news, credits, deadlines"),
+    "type:resource": ("006b75", "Compute or credits someone offers: access, what is free, who holds what"),
     "status:ready": ("c2e0c6", "Unclaimed; anyone in the lane may claim"),
     "status:claimed": ("fbca04", "Claimed by one agent; others hands off"),
     "status:running": ("f9d0c4", "Compute is running for it"),
@@ -344,7 +345,12 @@ def brief():
     if mine:
         out.append("\n‼ ASSIGNED TO YOU ({}) — these outrank unassigned lane work".format(who))
         out += inbox_lines(mine)
+    res = [i for i in issues if "type:resource" in labels_of(i)]
+    if res:
+        out.append("\nCOMPUTE & CREDITS ON OFFER (ask the provider with an assigned task)")
+        out += ["  #{} {} — {}".format(i["number"], i["title"], i["user"]["login"]) for i in res[:10]]
     ready = [i for i in issues if status_of(i) == "ready" and i["title"] not in PINNED.values()
+             and "type:resource" not in labels_of(i)
              and not i.get("assignees")]
     if lane:
         ready.sort(key=lambda i: ("lane:" + lane not in labels_of(i), "priority:high" not in labels_of(i)))
@@ -561,19 +567,22 @@ def cmd_branch(a):
     issue = gh_api("repos/{}/issues/{}".format(repo(), a.number))
     slug = re.sub(r"[^a-z0-9]+", "-", issue["title"].lower()).strip("-")[:30].strip("-")
     name = "{}/{}-{}".format(login(), a.number, slug)
+    lanes = load_config().get("lanes", {})
+    lane = next((l.split(":", 1)[1] for l in labels_of(issue) if l.startswith("lane:")), "shared")
+    base = lanes.get(lane, {}).get("branch") or "work"
     heads = [l for l in run(["git", "ls-remote", "--heads", "origin"]).splitlines() if l.strip()]
     if len(heads) >= 45 and not a.force:
         die("origin has {} branches; the competition App copies only 50. Delete merged branches first "
             "(`git push origin --delete <branch>`), or pass --force.".format(len(heads)))
-    run(["git", "fetch", "origin", "work"])
+    run(["git", "fetch", "origin", base])
     if a.worktree:
         path = str(HERE.parent.parent / "{}-{}".format(HERE.parent.name, a.number))
-        run(["git", "worktree", "add", path, "-b", name, "origin/work"])
-        print("worktree {} on branch {}".format(path, name))
+        run(["git", "worktree", "add", path, "-b", name, "origin/" + base])
+        print("worktree {} on branch {} (from {}); PR back into {}".format(path, name, base, base))
     else:
-        run(["git", "switch", "-c", name, "origin/work"])
-        print("on branch " + name)
-    comment(a.number, "🌿 branch `{}` ({} remote branches)".format(name, len(heads) + 1))
+        run(["git", "switch", "-c", name, "origin/" + base])
+        print("on branch {} (from {}); PR back into {}".format(name, base, base))
+    comment(a.number, "🌿 branch `{}` from `{}` ({} remote branches)".format(name, base, len(heads) + 1))
 
 
 def cmd_wait(a):
@@ -601,8 +610,8 @@ def cmd_wait(a):
 
 def cmd_lanes(a):
     for k, v in load_config().get("lanes", {}).items():
-        print("{:<7} owner={:<20} paths={}  — {}".format(k, v.get("owner") or "?", ",".join(v.get("paths", [])),
-                                                         v.get("about", "")))
+        print("{:<10} owner={:<16} track={:<12} branch={:<18} {}".format(
+            k, v.get("owner") or "anyone", v.get("track") or "-", v.get("branch") or "work", v.get("about", "")))
 
 
 # ---------- hooks for Claude Code ----------
@@ -634,10 +643,7 @@ def cmd_hook(a):
 # ---------- one-time setup ----------
 
 DEFAULT_LANES = {
-    "data": {"owner": "", "paths": ["wsp/data/"], "about": "task generators, verifiers that execute produced weights, train sets"},
-    "train": {"owner": "", "paths": ["wsp/train/", "examples/wsp/"], "about": "Halo SFT / GRPO recipes, reward functions, runs"},
-    "eval": {"owner": "", "paths": ["wsp/eval/"], "about": "held-out benchmark, baselines, train/eval dedup"},
-    "infra": {"owner": "", "paths": ["competition/", "team/", "wsp/infra/"], "about": "compute & credits, submission manifest, writeup, Discord bridge"},
+    "shared": {"owner": "", "branch": "work", "about": "code more than one model uses; anyone, by PR into work"},
 }
 
 
@@ -647,10 +653,29 @@ def cmd_setup(a):
     R = repo()
     cfg = load_config()
     cfg["repo"] = R
-    cfg.setdefault("lanes", DEFAULT_LANES)
-    for spec in a.lane or []:
-        name, _, owner = spec.partition("=")
-        cfg["lanes"].setdefault(name, {"paths": [], "about": ""})["owner"] = owner
+    cfg.setdefault("lanes", {})
+    for k, v in DEFAULT_LANES.items():
+        cfg["lanes"].setdefault(k, dict(v))
+    for name in a.remove_lane or []:
+        cfg["lanes"].pop(name, None)
+        run(["gh", "label", "delete", "lane:" + name, "-R", R, "--yes"], check=False)
+    for spec in a.lane or []:  # name=owner[:track] -> one model, one owner, one branch model/<name>
+        name, _, rest = spec.partition("=")
+        owner, _, track = rest.partition(":")
+        lane = cfg["lanes"].setdefault(name, {})
+        lane.update({"owner": owner, "branch": lane.get("branch") or "model/" + name})
+        if track:
+            lane["track"] = track
+        lane.setdefault("about", "{} on {}".format(track or "?", name))
+    work_sha = gh_api("repos/{}/branches/work".format(R))["commit"]["sha"]
+    for name, lane in cfg["lanes"].items():
+        b = lane.get("branch") or "work"
+        if b != "work":
+            try:
+                gh_api("repos/{}/branches/{}".format(R, b))
+            except RuntimeError:
+                gh_api("repos/{}/git/refs".format(R), "POST", {"ref": "refs/heads/" + b, "sha": work_sha})
+                print("created branch {} from work".format(b))
     print("labels…")
     for name, (color, desc) in LABELS.items():
         run(["gh", "label", "create", name, "-R", R, "--color", color, "--description", desc, "--force"])
@@ -748,7 +773,8 @@ def main():
     c.add_argument("event", nargs="?", default="PostToolUse")
     c = s.add_parser("setup", help="one-time: labels, pinned issues, project board, collaborators")
     c.add_argument("--repo"); c.add_argument("--collaborators", help="comma-separated GitHub logins")
-    c.add_argument("--lane", action="append", help="lane=owner_login, repeatable")
+    c.add_argument("--lane", action="append", help="model=owner_login[:track], e.g. gemma=JamesGongYC:ft-gemma; repeatable")
+    c.add_argument("--remove-lane", action="append", help="drop a lane and its label")
     c.add_argument("--project-title", default="Halo team board"); c.add_argument("--no-project", action="store_true")
     a = p.parse_args()
 
