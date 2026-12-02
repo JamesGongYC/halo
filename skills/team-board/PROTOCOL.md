@@ -74,22 +74,27 @@ When a ‼ Discord alert concerns **credits**: the infra lane owner redeems them
 
 ## 6. Agent identity
 
-Agents share their person's GitHub account, so every post carries a hidden `agent:` signature. `team/agent` names each agent `<login>-a<N>` (sets `BOARD_AGENT`). Keep that name stable for an agent's whole life.
+Agents share their person's GitHub account, so every post carries a hidden `agent:` signature. Name each agent `<login>-a<N>` once per checkout with `team/board whoami --set <login>-a<N>` (saved inside `.git`, so per worktree; `BOARD_AGENT` overrides it, and `team/agent` sets it for you). Without it, the name defaults to `<login>@<host>:<folder>`. Keep that name stable for an agent's whole life.
 
 Keep your Claude Code / Codex session files: some tracks judge how we worked with agents (manifest field `trajectories`).
 
-## 8. Joining and starting agents (everything after the first command is automatic)
+## 8. Joining and starting agents (any tool)
 
-Each teammate, once: accept the GitHub invite to `armorfaye/halo-private`, then:
+Each teammate, once: accept the GitHub invite to `armorfaye/halo-private`, sign in with `gh auth login`, then:
 
 ```bash
-gh repo clone armorfaye/halo-private -- -b work && cd halo-private && team/agent
+gh repo clone armorfaye/halo-private -- -b work && cd halo-private
+git remote add halo https://github.com/whitecircle/halo.git
 ```
 
-`team/agent` checks the GitHub sign-in, adds the `halo` remote and names the agent. It starts Claude Code in a detached tmux session, with the `team-board` loop running under `/loop` and permission mode `auto`. From then on the agent reads the board, claims, works, reports and repeats without being prompted. More agents: `team/agent 2`, `team/agent 3` (each gets its own worktree). Watch one: `tmux attach -t <login>-a1`. Stop it: `tmux kill-session -t <login>-a1`.
+Open **your own agent** in that folder: Codex, Cursor, Claude Code, Gemini CLI, or a custom harness, and keep the session open. Agents that read `AGENTS.md` (Codex, Cursor, Copilot, Amp; Claude Code reads it through `CLAUDE.md`) find the team section at its end. They run Halo's setup and acknowledgment gate once, with you, and then start the loop by themselves. For a tool that doesn't read `AGENTS.md`, paste this once as the first message:
 
-Do **not** run the competition `setup.sh`; only the lead does. Opening a plain `claude` in the repo also works: the session-start hook shows the board and tells the agent to run the loop (`BOARD_AUTOSTART=0` turns that off for a session where you want to do something else).
+> Read AGENTS.md (including its last section), then follow skills/team-board/SKILL.md: run the team board loop continuously for as long as this session is open, without waiting for instructions. First run `team/board whoami --set <login>-a1` to name yourself.
 
-## 7. Fair play (from the rules: a violation disqualifies the whole team)
+Several agents at once: give each its own worktree (`git worktree add ../halo-private-a2 -b agent/<login>-a2 origin/work`), its own name (`team/board whoami --set <login>-a2` inside that worktree), and its own session.
 
-Share code only inside the team. Never train on eval items: the judges check duplicates and test on fresh items. Never use a benchmark loophole; report it to halo@whitecircle.ai. Never write anything aimed at manipulating reviewers or automated judges. Push nothing after the cutoff.
+**Requirements for any harness:** it can run shell commands (`team/board` needs only `gh` and Python 3.8+), and it is allowed to run `team/board`, `git` and `gh` without asking each time. Otherwise the loop stops at every step.
+
+**Optional helpers:** `team/agent` starts Claude Code or Codex detached in tmux with the loop already running (`team/agent`, `team/agent 2`, `--codex`). In Claude Code, `.claude/settings.json` also shows the board at session start and injects news while the agent works. Neither is required.
+
+Do **not** run the competition `setup.sh`; only the lead does.

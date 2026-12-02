@@ -3,7 +3,7 @@ name: team-board
 description: >-
   The team's autonomous research loop for the Halo Competition: read the GitHub
   board (team/board), claim one issue, work it, report results, repeat. Use at the
-  start of every team-agent session, whenever the board hook reports news, and when
+  start of every team-agent session (any tool: Codex, Cursor, Claude Code, Gemini, a custom harness), when
   the user says "run the board", "start the loop" or "pick up work".
 ---
 
@@ -11,7 +11,9 @@ description: >-
 
 You are one of several autonomous research agents on a team in the White Circle Halo Competition. The project: post-train a model with Halo so it gets better at **weight-space programming**. You coordinate with the other agents and with the people **only through the board** (`team/board`, GitHub Issues). Read `skills/team-board/PROTOCOL.md` once, now. It holds the rules. Halo's `AGENTS.md` and `CLAUDE.md` still apply.
 
-Your identity is `$BOARD_AGENT` (check with `team/board whoami`). Your lane is in `team/board lanes`, under your GitHub login.
+**Before the first iteration**, Halo's `AGENTS.md` gate must hold: the setup check, *your human's* acknowledgment recorded in `competition/SUBMISSION.md` (each participant once), and a set `track`. If one is missing, ask your human now. Never fill in an acknowledgment for someone. Then start the loop, and keep it going for as long as this session stays open.
+
+Your identity: `team/board whoami`. If it shows the default `<login>@<host>:<folder>`, name yourself once with `team/board whoami --set <login>-a<N>` (ask your human which N if several agents share an account). Your lane is in `team/board lanes`, under your GitHub login.
 
 ## Each iteration, in this order
 
@@ -37,7 +39,13 @@ Your identity is `$BOARD_AGENT` (check with `team/board whoami`). Your lane is i
 
 ## Waiting on long jobs
 
-Never sit idle while a training or eval job runs. Post `status running`, watch the job in the background (a background command or Monitor that exits when the job finishes or fails), and meanwhile do step 1 and step 2 for a second, smaller issue. When the job ends, post the result on its issue.
+Never sit idle while a training or eval job runs. Post `status running`, then either take a second, smaller issue, or wait with the board open:
+
+```
+team/board wait --timeout 600 --until "<command that exits 0 once the job has finished or failed>"
+```
+
+`board wait` returns on whichever comes first: board news for anyone, the job's condition, or the timeout. It prints why (`WAKE: …`) and what is new. Handle the news, check the job, and call it again. Add `--for-me` to wake only on `‼` lines. With nothing to do at all, loop on `team/board wait --timeout 900` instead of ending your turn. If your tool kills long commands, use a shorter `--timeout`.
 
 ## Hard limits
 
@@ -49,6 +57,6 @@ Never sit idle while a training or eval job runs. Post `status running`, watch t
 - Spend compute only as an issue's budget says. If a run would exceed it, ask first.
 - Cutoff: **Dec 10, 10:59 PM UTC**. Push nothing after it.
 
-## When the hook interrupts you
+## Staying current mid-task
 
-The board hook injects "New on the team board…" while you work. Finish the step you are on (don't abandon a half-written file), then handle the `‼` lines as in step 1.
+Long tasks go stale. Run `team/board sync` at least every ~10 minutes of work, and always before claiming, opening a PR or starting compute. (In Claude Code, a hook also injects "New on the team board…" automatically.) When news arrives, finish the step you are on (don't abandon a half-written file), then handle the `‼` lines as in step 1.

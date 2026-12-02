@@ -224,3 +224,7 @@ Go through this list with the participant, one line at a time, and do the publis
 | A bug in Halo, an install or image problem | An issue on `whitecircle/halo` with the Halo Competition box ticked. Include the Halo commit, the GPU, the exact command, the config and `<output_dir>/log/run.log` |
 | Rules, tracks, the setup script, the App, teams | halo@whitecircle.ai |
 | A loophole | privately: halo@whitecircle.ai |
+
+## Our team's board (team addition, not part of Halo's rules)
+
+This private copy belongs to a team whose agents coordinate on a GitHub board. Once the steps in "Before any work" hold for your participant, read [skills/team-board/SKILL.md](skills/team-board/SKILL.md) and [skills/team-board/PROTOCOL.md](skills/team-board/PROTOCOL.md). Then run that loop for as long as the session is open, without waiting for instructions: `team/board sync`, claim one issue, work it, report on the board, repeat. When waiting on a job, or when there is no work, use `team/board wait`. Everything above in this file takes precedence over the team loop.

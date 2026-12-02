@@ -110,8 +110,20 @@ def login():
     return _LOGIN
 
 
+def agent_name_file():
+    try:
+        gd = run(["git", "-C", str(HERE.parent), "rev-parse", "--absolute-git-dir"]).strip()
+    except RuntimeError:
+        return None
+    return pathlib.Path(gd) / "board-agent"
+
+
 def agent_id():
     a = os.environ.get("BOARD_AGENT")
+    if not a:
+        f = agent_name_file()
+        if f and f.exists():
+            a = f.read_text().strip()
     if a:
         return re.sub(r"\s+", "-", a)
     host = socket.gethostname().split(".")[0]
@@ -245,7 +257,12 @@ def fetch_events(st, since):
         if who == me:
             continue
         num = int(c["issue_url"].rsplit("/", 1)[1])
-        i = by_num.get(num, {"title": "?", "labels": []})
+        if num not in by_num:  # the issues listing can lag a fresh comment
+            try:
+                by_num[num] = gh_api(c["issue_url"].split("api.github.com/", 1)[-1])
+            except RuntimeError:
+                by_num[num] = {"title": "?", "labels": []}
+        i = by_num[num]
         body = c.get("body") or ""
         am = ASSIGN_RE.search(body)
         for_me = bool(am and am.group(1).lower() == login().lower() and am.group(2) in ("", me)) \
@@ -559,6 +576,29 @@ def cmd_branch(a):
     comment(a.number, "🌿 branch `{}` ({} remote branches)".format(name, len(heads) + 1))
 
 
+def cmd_wait(a):
+    """Block until the board has news (or news for you, with --for-me), --until succeeds, or the timeout."""
+    deadline = time.time() + a.timeout
+    held = []
+    while True:
+        lines = do_sync(quiet_if_empty=True)
+        held += lines
+        hits = [l for l in held if l.startswith("‼")] if a.for_me else held
+        if hits:
+            print("WAKE: board news")
+            print("\n".join(held))
+            return
+        if a.until and subprocess.run(a.until, shell=True).returncode == 0:
+            print("WAKE: condition met: " + a.until)
+            print("\n".join(held))
+            return
+        if time.time() >= deadline:
+            print("WAKE: timeout after {}s, nothing {}new".format(a.timeout, "flagged " if a.for_me else ""))
+            print("\n".join(held))
+            return
+        time.sleep(min(a.interval, max(1, deadline - time.time())))
+
+
 def cmd_lanes(a):
     for k, v in load_config().get("lanes", {}).items():
         print("{:<7} owner={:<20} paths={}  — {}".format(k, v.get("owner") or "?", ",".join(v.get("paths", [])),
@@ -668,7 +708,8 @@ def main():
     s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("sync", help="print what changed since this agent last read the board")
     s.add_parser("brief", help="full picture: alerts, your work, ready work, others' work, news")
-    s.add_parser("whoami", help="print agent id, login and repo")
+    c = s.add_parser("whoami", help="print agent id, login and repo; --set NAME saves this checkout's agent name")
+    c.add_argument("--set", metavar="NAME", help="e.g. jack-a1; stored in .git, so per worktree and never committed")
     s.add_parser("lanes", help="print lanes, owners and the paths each lane owns")
     c = s.add_parser("claim", help="claim an issue; refuses if another agent holds it")
     c.add_argument("number", type=int); c.add_argument("--note", default=""); c.add_argument("--force", action="store_true")
@@ -688,6 +729,11 @@ def main():
     c.add_argument("--agent", help="a specific agent (BOARD_AGENT name); default: any of that person's agents")
     c.add_argument("--note", default="")
     s.add_parser("inbox", help="issues assigned to you, and which of your agents each is for")
+    c = s.add_parser("wait", help="block until board news, a condition, or a timeout (for agents waiting on jobs)")
+    c.add_argument("--timeout", type=int, default=600, help="seconds (default 600)")
+    c.add_argument("--interval", type=int, default=60, help="seconds between board checks (default 60)")
+    c.add_argument("--for-me", action="store_true", help="wake only on ‼ lines (assigned to you, alerts)")
+    c.add_argument("--until", help="shell command; wake when it exits 0 (e.g. a job-finished check)")
     c = s.add_parser("result", help="post a structured experiment result")
     c.add_argument("number", type=int); c.add_argument("--metric", action="append", help="name=value, repeatable")
     c.add_argument("--commit"); c.add_argument("--config"); c.add_argument("--compute")
@@ -712,6 +758,8 @@ def main():
         elif a.cmd == "brief":
             print(brief())
         elif a.cmd == "whoami":
+            if a.set:
+                agent_name_file().write_text(a.set.strip() + "\n")
             print("agent={} login={} repo={}".format(agent_id(), login(), repo()))
         elif a.cmd == "status":
             set_status(a.number, a.status, a.note); print("#{} → {}".format(a.number, a.status))
