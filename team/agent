@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Start an autonomous team agent that runs the board loop (skills/team-board/SKILL.md) until stopped.
+#
+#   team/agent            # agent <login>-a1 in this checkout, in a detached tmux session
+#   team/agent 2          # agent <login>-a2 in its own worktree ../<repo>-a2, also in tmux
+#   team/agent 1 --fg     # run in this terminal instead of tmux
+#   team/agent 1 --codex  # Codex instead of Claude Code
+#
+# Watch an agent: tmux attach -t <name>   (detach again: Ctrl-b d). Stop it: tmux kill-session -t <name>
+# Env: BOARD_PERMISSION_MODE (default auto), BOARD_AGENT_PREFIX (default your GitHub login).
+set -euo pipefail
+n=1; fg=0; tool=claude
+for arg in "$@"; do
+  case $arg in
+    [0-9]*) n=$arg ;;
+    --fg) fg=1 ;;
+    --codex) tool=codex ;;
+    -h|--help) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    *) echo "unknown option $arg (see team/agent --help)" >&2; exit 1 ;;
+  esac
+done
+
+gh auth status >/dev/null 2>&1 || { echo "Sign in to GitHub first: gh auth login" >&2; exit 1; }
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+git remote get-url halo >/dev/null 2>&1 || git remote add halo https://github.com/whitecircle/halo.git
+login=$(gh api user -q .login)
+name="${BOARD_AGENT_PREFIX:-$login}-a$n"
+
+if [ "$n" != 1 ]; then  # every extra agent gets its own worktree so agents never share files
+  dir="$(dirname "$root")/$(basename "$root")-a$n"
+  if [ ! -d "$dir" ]; then
+    git fetch -q origin work
+    git worktree add -q "$dir" -b "agent/$name" origin/work
+  fi
+  root=$dir
+fi
+
+prompt="You are team agent $name. Use the team-board skill: read skills/team-board/SKILL.md and skills/team-board/PROTOCOL.md, then run its loop continuously (read the board, claim one issue, work it, report on the board, repeat). Do not stop after one iteration and do not wait for instructions."
+if [ "$tool" = codex ]; then
+  cmd=(codex "$prompt")
+else
+  # /loop with no interval lets the agent pace itself and wake itself up between iterations
+  cmd=(claude --name "$name" --permission-mode "${BOARD_PERMISSION_MODE:-auto}" "/loop $prompt")
+fi
+
+export BOARD_AGENT=$name
+if [ "$fg" = 1 ] || ! command -v tmux >/dev/null 2>&1; then
+  cd "$root" && exec "${cmd[@]}"
+fi
+if tmux has-session -t "$name" 2>/dev/null; then
+  echo "$name is already running: tmux attach -t $name"; exit 0
+fi
+tmux new-session -d -s "$name" -c "$root" -e "BOARD_AGENT=$name" "$(printf '%q ' "${cmd[@]}")"
+echo "started $name in $root"
+echo "  watch:  tmux attach -t $name    (detach: Ctrl-b d)"
+echo "  stop:   tmux kill-session -t $name"

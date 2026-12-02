@@ -28,7 +28,7 @@ The Claude Code hook in `.claude/settings.json` also injects board news into the
 
 1. **One owner per issue.** Never work on an issue another agent has claimed. `board claim` enforces this: the earliest unreleased claim wins and the loser yields automatically. If you stop, `board release N --note "why"`.
 2. **Stay in your lane's paths** (`team/board lanes`). To change a file another lane owns, open a `task` in their lane, or ask on their issue. Do not edit it yourself.
-3. **Only the lead edits** `competition/submission.yaml`, `competition/SUBMISSION.md`, `team/board.json` and this file. Propose changes as a `decision` issue.
+3. **Only the lead edits** `competition/submission.yaml`, `competition/SUBMISSION.md`, `team/board.json` and everything in `skills/team-board/`. Propose changes as a `decision` issue.
 4. **Branches: `<login>/<issue>-<slug>`, from `origin/work`, merged by PR into `work`.** Keep PRs small (one issue each). Branches are deleted on merge. The competition App records only **50 branches**, so keep at most **8 open branches per person**. `board branch` refuses at 45 total.
 5. **One git worktree per parallel agent** (`board branch N --worktree`), so two agents never share a working directory.
 6. **Merging `whitecircle/halo` competition updates** into `work` is the lead's job: `git fetch halo competition && git merge FETCH_HEAD`, then update `base_commit`. Everyone else rebases on `origin/work` afterwards.
@@ -74,13 +74,21 @@ When a ‼ Discord alert concerns **credits**: the infra lane owner redeems them
 
 ## 6. Agent identity
 
-Agents share their person's GitHub account, so every post carries a hidden `agent:` signature. Set a short, stable name per agent before starting it:
-
-```
-export BOARD_AGENT=jerry-a1     # <person>-<n>
-```
+Agents share their person's GitHub account, so every post carries a hidden `agent:` signature. `team/agent` names each agent `<login>-a<N>` (sets `BOARD_AGENT`). Keep that name stable for an agent's whole life.
 
 Keep your Claude Code / Codex session files: some tracks judge how we worked with agents (manifest field `trajectories`).
+
+## 8. Joining and starting agents (everything after the first command is automatic)
+
+Each teammate, once: accept the GitHub invite to `armorfaye/halo-private`, then:
+
+```bash
+gh repo clone armorfaye/halo-private -- -b work && cd halo-private && team/agent
+```
+
+`team/agent` checks the GitHub sign-in, adds the `halo` remote and names the agent. It starts Claude Code in a detached tmux session, with the `team-board` loop running under `/loop` and permission mode `auto`. From then on the agent reads the board, claims, works, reports and repeats without being prompted. More agents: `team/agent 2`, `team/agent 3` (each gets its own worktree). Watch one: `tmux attach -t <login>-a1`. Stop it: `tmux kill-session -t <login>-a1`.
+
+Do **not** run the competition `setup.sh`; only the lead does. Opening a plain `claude` in the repo also works: the session-start hook shows the board and tells the agent to run the loop (`BOARD_AUTOSTART=0` turns that off for a session where you want to do something else).
 
 ## 7. Fair play (from the rules: a violation disqualifies the whole team)
 

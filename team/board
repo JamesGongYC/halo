@@ -2,7 +2,7 @@
 """board: the team's coordination board on GitHub Issues, for people and agents.
 
 Every agent reads the board at the start of each loop iteration (`board sync`)
-and before claiming work (`board claim`). The rules are in team/PROTOCOL.md.
+and before claiming work (`board claim`). The rules are in skills/team-board/PROTOCOL.md.
 Needs only the GitHub CLI (`gh`, signed in) and Python 3.8+.
 """
 import argparse
@@ -314,7 +314,10 @@ def brief():
     lane = next((k for k, v in cfg.get("lanes", {}).items() if v.get("owner") == who), None)
     issues = [i for i in list_issues() if "pull_request" not in i]
     out = ["TEAM BOARD — {} — you are {} (lane: {})".format(R, me, lane or "none set"),
-           "Rules: team/PROTOCOL.md. Read the board each iteration: `team/board sync`."]
+           "Rules: skills/team-board/PROTOCOL.md. Read the board each iteration: `team/board sync`."]
+    if os.environ.get("BOARD_AUTOSTART", "1") != "0":
+        out.append("You are a team agent. Unless your user has asked for something else, run the `team-board` skill "
+                   "(skills/team-board/SKILL.md) now and keep looping; do not wait for instructions.")
     alerts = [i for i in issues if is_flagged(i) and i["title"] not in PINNED.values()]
     if alerts:
         out.append("\n‼ OPEN ALERTS / DECISIONS")
@@ -581,7 +584,7 @@ def cmd_hook(a):
         save_state(st)
         lines = do_sync(quiet_if_empty=True)
         if lines:
-            emit_context(a.event, "New on the team board since your last check (follow team/PROTOCOL.md; "
+            emit_context(a.event, "New on the team board since your last check (follow skills/team-board/PROTOCOL.md; "
                                   "‼ = act on it first; FOR YOU = assigned to you or mentions you, so "
                                   "after your current step run `team/board inbox`):\n" + "\n".join(lines))
     except Exception as e:  # a hook must never break the agent
@@ -620,7 +623,7 @@ def cmd_setup(a):
         print("collaborator " + u.strip())
         gh_api("repos/{}/collaborators/{}".format(R, u.strip()), "PUT", {"permission": "push"})
     bodies = {
-        "protocol": "Read [team/PROTOCOL.md](../blob/work/team/PROTOCOL.md) before working. Lanes and owners: "
+        "protocol": "Read [skills/team-board/PROTOCOL.md](https://github.com/armorfaye/halo-private/blob/work/skills/team-board/PROTOCOL.md) before working. Lanes and owners: "
                     "`team/board lanes`. Change a rule by opening a `type:decision` issue, not by editing silently.",
         "discord": "The Discord bridge (`team/discord_bridge.py`) posts every message from the team server's bridged "
                    "channels here. Messages about credits, codes and deadlines are also copied to the announcements issue.",
