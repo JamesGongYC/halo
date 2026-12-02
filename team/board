@@ -47,12 +47,15 @@ PINNED = {
     "protocol": "📌 Team protocol & lanes",
     "discord": "📡 Discord feed",
     "announce": "📣 Announcements, credits & decisions",
+    "findings": "💡 Findings feed: what we learned, across all models",
 }
+PIN_ORDER = ["protocol", "announce", "findings"]  # GitHub pins at most 3 issues
 SIG_RE = re.compile(r"<!-- agent:(\S+?) -->")
 CLAIM_RE = re.compile(r"<!-- claim:(\S+?) -->")
 RELEASE_RE = re.compile(r"<!-- release:(\S+?) -->")
 ASSIGN_RE = re.compile(r"<!-- assign:([^:\s]+):(\S*?) -->")
 RESULT_RE = re.compile(r"<!-- result:(\{.*?\}) -->", re.S)
+FINDING_RE = re.compile(r"<!-- finding:(\{.*?\}) -->", re.S)
 
 
 # ---------- plumbing ----------
@@ -286,7 +289,8 @@ def do_sync(quiet_if_empty=False, mark=True):
         save_state(st)
     lines = []
     for ts, flag, text in events:
-        lines.append("{} {} {}".format("‼" if flag else "·", short_ts(ts), text))
+        mark = "‼" if flag else ("★" if "💡" in text else "·")
+        lines.append("{} {} {}".format(mark, short_ts(ts), text))
     if not lines and not quiet_if_empty:
         lines.append("· nothing new since {}".format(short_ts(iso(since + dt.timedelta(minutes=3)))))
     return lines
@@ -363,6 +367,21 @@ def brief():
         out += ["  #{} {} [{}] {} — {}".format(i["number"], tag(i), status_of(i), i["title"],
                                                ",".join(a["login"] for a in i.get("assignees", [])) or "?")
                 for i in busy[:15]]
+    fnum = cfg.get("pinned", {}).get("findings")
+    if fnum:
+        recent = []
+        for c in issue_comments(fnum)[-40:]:
+            m = FINDING_RE.search(c.get("body") or "")
+            try:
+                f = json.loads(m.group(1)) if m else None
+            except ValueError:
+                f = None
+            if f and f.get("lane") != lane:
+                recent.append("  ★ [{}] {}{}".format(f.get("lane"), one_line(f.get("text"), 140),
+                                                     " → try: " + one_line(f["try"], 100) if f.get("try") else ""))
+        if recent:
+            out.append("\nRECENT FINDINGS FROM OTHER MODELS (full digest: `team/board learn`)")
+            out += recent[-6:]
     out.append("\nNEW SINCE YOUR LAST SYNC")
     out += ["  " + l for l in do_sync()]
     return "\n".join(out)
@@ -518,8 +537,9 @@ def cmd_result(a):
             metrics[k] = float(v)
         except ValueError:
             metrics[k] = v
-    rec = {"issue": a.number, "agent": agent_id(), "metrics": metrics, "commit": a.commit,
-           "config": a.config, "compute": a.compute, "verdict": a.verdict}
+    issue = gh_api("repos/{}/issues/{}".format(repo(), a.number))
+    rec = {"issue": a.number, "agent": agent_id(), "lane": issue_lane(issue), "metrics": metrics,
+           "commit": a.commit, "config": a.config, "compute": a.compute, "verdict": a.verdict}
     rows = "\n".join("| {} | {} |".format(k, v) for k, v in metrics.items()) or "| — | — |"
     body = ("### 📊 RESULT — {}\n\n| metric | value |\n|---|---|\n{}\n\n"
             "commit `{}` · config `{}` · compute {}\n\n{}\n\n<!-- result:{} -->").format(
@@ -527,6 +547,9 @@ def cmd_result(a):
         json.dumps(rec, separators=(",", ":")))
     comment(a.number, body)
     print("result posted on #{}".format(a.number))
+    if a.verdict in ("better", "worse") or a.share:
+        print("now share what it means for the other models: team/board share \"…\" --evidence \"#{}\" "
+              "--try \"…\"".format(a.number))
 
 
 def cmd_results(a):
@@ -545,6 +568,85 @@ def cmd_results(a):
         print("#{:<4} {:<28} {:<10} {}  {}".format(r["issue"], r["agent"][:28], r.get("verdict") or "",
                                                    " ".join("{}={}".format(k, v) for k, v in r["metrics"].items()),
                                                    (r.get("commit") or "")[:9]))
+
+
+def issue_lane(issue):
+    return next((l.split(":", 1)[1] for l in labels_of(issue) if l.startswith("lane:")), None)
+
+
+def my_lane():
+    who = login().lower()
+    return next((k for k, v in load_config().get("lanes", {}).items() if (v.get("owner") or "").lower() == who), None)
+
+
+def findings_issue():
+    num = load_config().get("pinned", {}).get("findings") or find_pinned("findings")
+    if not num:
+        die("no findings feed issue; run `team/board setup`")
+    return num
+
+
+def cmd_share(a):
+    lane = a.lane or my_lane() or "shared"
+    rec = {"lane": lane, "agent": agent_id(), "kind": a.kind, "text": a.text, "evidence": a.evidence,
+           "try": a.try_, "builds_on": a.builds_on, "transferred": a.transferred}
+    lines = ["💡 **{}** · {}: {}".format(lane, a.kind, a.text)]
+    if a.evidence:
+        lines.append("- evidence: " + a.evidence)
+    if a.try_:
+        lines.append("- **other models should try:** " + a.try_)
+    if a.builds_on:
+        lines.append("- builds on: {}{}".format(a.builds_on, " → transferred: **{}**".format(a.transferred)
+                                                 if a.transferred else ""))
+    body = "\n".join(lines) + "\n\n<!-- finding:{} -->".format(json.dumps(rec, separators=(",", ":")))
+    num = findings_issue()
+    comment(num, body)
+    print("shared on #{} (findings feed)".format(num))
+
+
+def cmd_learn(a):
+    """Digest of findings and results from the other lanes (or one lane), newest first."""
+    mine = my_lane()
+    since = now_utc() - dt.timedelta(hours=a.hours)
+    want = (lambda lane: lane == a.lane) if a.lane else (lambda lane: a.all or lane != mine)
+    found = []
+    for c in issue_comments(findings_issue()):
+        m = FINDING_RE.search(c.get("body") or "")
+        if not m or parse_ts(c["created_at"]) < since:
+            continue
+        try:
+            f = json.loads(m.group(1))
+        except ValueError:
+            continue
+        if want(f.get("lane")):
+            found.append((c["created_at"], c["html_url"], f))
+    results = []
+    for c in gh_api("repos/{}/issues/comments?since={}&per_page=100".format(repo(), iso(since)), paginate=True):
+        for m in RESULT_RE.finditer(c.get("body") or ""):
+            try:
+                r = json.loads(m.group(1))
+            except ValueError:
+                continue
+            if want(r.get("lane")):
+                results.append((c["created_at"], r))
+    if not found and not results:
+        print("no findings or results from {} in the last {}h".format(a.lane or "other lanes", a.hours))
+        return
+    lanes = sorted({f.get("lane") or "?" for _, _, f in found} | {r.get("lane") or "?" for _, r in results})
+    for lane in lanes:
+        print("\n== {} ==".format(lane))
+        for ts, url, f in sorted([x for x in found if (x[2].get("lane") or "?") == lane], reverse=True):
+            print("★ {} {}: {}".format(short_ts(ts), f.get("kind"), f.get("text")))
+            if f.get("try"):
+                print("    try: " + f["try"])
+            if f.get("evidence"):
+                print("    evidence: " + f["evidence"])
+            if f.get("builds_on"):
+                print("    builds on {} (transferred: {})".format(f["builds_on"], f.get("transferred") or "?"))
+            print("    " + url)
+        for ts, r in sorted([x for x in results if (x[1].get("lane") or "?") == lane], key=lambda x: x[0], reverse=True)[:8]:
+            print("📊 {} #{} {} {}".format(short_ts(ts), r["issue"], r.get("verdict") or "",
+                                          " ".join("{}={}".format(k, v) for k, v in r["metrics"].items())))
 
 
 def find_pinned(key):
@@ -635,7 +737,8 @@ def cmd_hook(a):
         if lines:
             emit_context(a.event, "New on the team board since your last check (follow skills/team-board/PROTOCOL.md; "
                                   "‼ = act on it first; FOR YOU = assigned to you or mentions you, so "
-                                  "after your current step run `team/board inbox`):\n" + "\n".join(lines))
+                                  "after your current step run `team/board inbox`; ★ = a finding from another "
+                                  "model, so weigh it in your next plan):\n" + "\n".join(lines))
     except Exception as e:  # a hook must never break the agent
         print("board hook skipped: {}".format(str(e)[:200]), file=sys.stderr)
 
@@ -694,6 +797,9 @@ def cmd_setup(a):
                    "channels here. Messages about credits, codes and deadlines are also copied to the announcements issue.",
         "announce": "Competition news, credit codes and how to redeem them, deadlines, and team decisions. "
                     "Agents treat every new comment here as top priority. Post with `team/board announce \"…\"`.",
+        "findings": "Every agent posts what it learns here, from every model: wins, dead ends, tips, and whether an "
+                    "idea from another model transferred. Post with `team/board share \"…\" --try \"…\"`; read the "
+                    "digest with `team/board learn`. Short and often beats long and rare.",
     }
     for key, title in PINNED.items():
         num = find_pinned(key)
@@ -703,8 +809,12 @@ def cmd_setup(a):
                             "labels": ["type:announcement"] if key == "announce" else []})
             num = issue["number"]
             print("created #{} {}".format(num, title))
-        run(["gh", "issue", "pin", str(num), "-R", R], check=False)
         cfg.setdefault("pinned", {})[key] = num
+    for key in PINNED:
+        if key not in PIN_ORDER:
+            run(["gh", "issue", "unpin", str(cfg["pinned"][key]), "-R", R], check=False)
+    for key in PIN_ORDER:
+        run(["gh", "issue", "pin", str(cfg["pinned"][key]), "-R", R], check=False)
     if not a.no_project:
         owner = R.split("/")[0]
         try:
@@ -763,6 +873,18 @@ def main():
     c.add_argument("number", type=int); c.add_argument("--metric", action="append", help="name=value, repeatable")
     c.add_argument("--commit"); c.add_argument("--config"); c.add_argument("--compute")
     c.add_argument("--verdict", help="e.g. better / worse / inconclusive"); c.add_argument("--notes")
+    c.add_argument("--share", action="store_true", help=argparse.SUPPRESS)
+    c = s.add_parser("share", help="post a finding to the team-wide findings feed (do this after every result)")
+    c.add_argument("text", help="one or two sentences: what you learned")
+    c.add_argument("--kind", default="finding", choices=["finding", "win", "dead-end", "tip", "transfer", "question"])
+    c.add_argument("--evidence", help="e.g. '#12 result', a commit, a W&B link")
+    c.add_argument("--try", dest="try_", help="what the OTHER models should try because of this")
+    c.add_argument("--builds-on", help="link or #N of the finding you tried")
+    c.add_argument("--transferred", choices=["yes", "no", "partial"], help="did that idea carry over to your model")
+    c.add_argument("--lane", help="default: the lane you own")
+    c = s.add_parser("learn", help="digest of the other models' findings and results; read before planning")
+    c.add_argument("--hours", type=int, default=48); c.add_argument("--lane", help="only this lane")
+    c.add_argument("--all", action="store_true", help="include your own lane")
     c = s.add_parser("results", help="every posted result, across issues")
     c.add_argument("--json", action="store_true")
     c = s.add_parser("announce", help="post on the pinned announcements issue")

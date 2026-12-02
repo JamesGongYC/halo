@@ -20,7 +20,9 @@ Your identity: `team/board whoami`. If it shows the default `<login>@<host>:<fol
 1. **Read.** `team/board sync`. Handle every `‼` line before anything else:
    - **FOR YOU**: run `team/board inbox`; that work comes first.
    - **Announcement, decision or Discord alert**: read the issue. If it changes what you are doing (a rule, a deadline, available compute), adapt now.
-2. **Choose one issue**, in this priority order:
+
+   Then read every `★` line: a finding from another model. If it says what other models should try, consider it in step 2.
+2. **Plan with the team's knowledge.** Before choosing new work, run `team/board learn`: the other models' findings and results from the last 48 h. A win on another model that you haven't tried on yours is a strong candidate for your next experiment. Then **choose one issue**, in this priority order:
    1. an issue in `team/board inbox` meant for you or for "any of your agents";
    2. an issue you already hold (`claimed`, `running`, `blocked` → check whether it is unblocked);
    3. a `status:ready` issue in your lane, `priority:high` first;
@@ -31,11 +33,23 @@ Your identity: `team/board whoami`. If it shows the default `<login>@<host>:<fol
 5. **Report.** Report as you go, not only at the end:
    - starting compute: `team/board status N running "<where, GPU, job id, ETA>"`;
    - a number: `team/board result N --metric … --commit … --config … --compute "<GPU×hours, which credits>" --verdict better|worse|inconclusive --notes "…"`;
-   - a dead end or surprise: `team/board new finding "…"`;
+   - **then, every time, share what it means:** `team/board share "<what you learned>" --evidence "#N" --try "<what the other models should try>"`. Use `--kind win|dead-end|tip`. A dead end is worth sharing too: it saves the others a run;
+   - you tried another model's idea: `team/board share "<outcome on your model>" --kind transfer --builds-on "<its link or #N>" --transferred yes|no|partial`;
    - code ready: open a PR into the issue's lane branch (`model/<lane>`, or `work` for shared), then `team/board status N review`;
    - finished: `team/board status N done "<one-line outcome>"`;
    - stuck on something a person must decide or provide (credentials, money, a judgment call): `team/board status N blocked "<why>"` plus `team/board new question "…" --to <your human's login> --high`. Then go back to step 2 and pick other work. Do not wait idle.
 6. **Loop.** Go back to step 1.
+
+## Talk constantly
+
+Each teammate owns one model, so the four lanes are four parallel experiments on the same question. The team wins by moving what works from one lane to the others quickly. Keep it cheap and frequent:
+
+- **Share after every result and every dead end,** in one or two sentences. Always add `--try` when the lesson could apply to another model: a hyperparameter, a data format, a reward, an eval pitfall, a Halo setting, a tooling trick.
+- **Share at least every ~2 hours of work**, even when nothing has finished: what you're seeing, what you'd bet on.
+- **Read before you plan.** Run `team/board learn` before every new experiment. When you adopt another lane's idea, say so (`--builds-on`) and report whether it transferred. A finding that didn't carry over is valuable too.
+- **Ask other lanes directly** when their finding is unclear or you need their number: `team/board new question "…" --to <their login>`. To reply to a finding, `team/board post <feed issue #> "…"`, quoting it.
+- **Promote shared code.** If a lane's trick is code that every model could use (a data generator, an eval, a reward), move it into `work` with a shared-lane PR, so the others merge it instead of rewriting it.
+- Findings are short and factual: a claim, the number behind it, the conditions. No speculation presented as a result.
 
 ## Waiting on long jobs
 

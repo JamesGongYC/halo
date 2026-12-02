@@ -10,6 +10,7 @@
   "pinned": {
     "protocol": 1,
     "discord": 2,
-    "announce": 3
+    "announce": 3,
+    "findings": 10
   }
 }
