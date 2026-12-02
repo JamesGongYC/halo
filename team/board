@@ -19,7 +19,7 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 CONFIG_PATH = HERE / "board.json"
-HOOK_INTERVAL = int(os.environ.get("BOARD_HOOK_INTERVAL", "180"))  # seconds between hook checks
+HOOK_INTERVAL = int(os.environ.get("BOARD_HOOK_INTERVAL", "60"))  # seconds between hook checks
 
 STATUSES = ["ready", "claimed", "running", "review", "blocked", "done"]
 ACTIVE = {"claimed", "running", "review", "blocked"}
@@ -756,7 +756,7 @@ def main():
     s.add_parser("inbox", help="issues assigned to you, and which of your agents each is for")
     c = s.add_parser("wait", help="block until board news, a condition, or a timeout (for agents waiting on jobs)")
     c.add_argument("--timeout", type=int, default=600, help="seconds (default 600)")
-    c.add_argument("--interval", type=int, default=60, help="seconds between board checks (default 60)")
+    c.add_argument("--interval", type=int, default=20, help="seconds between board checks (default 20)")
     c.add_argument("--for-me", action="store_true", help="wake only on ‼ lines (assigned to you, alerts)")
     c.add_argument("--until", help="shell command; wake when it exits 0 (e.g. a job-finished check)")
     c = s.add_parser("result", help="post a structured experiment result")
