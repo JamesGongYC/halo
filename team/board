@@ -1,0 +1,726 @@
+#!/usr/bin/env python3
+"""board: the team's coordination board on GitHub Issues, for people and agents.
+
+Every agent reads the board at the start of each loop iteration (`board sync`)
+and before claiming work (`board claim`). The rules are in team/PROTOCOL.md.
+Needs only the GitHub CLI (`gh`, signed in) and Python 3.8+.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import pathlib
+import re
+import socket
+import subprocess
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+CONFIG_PATH = HERE / "board.json"
+HOOK_INTERVAL = int(os.environ.get("BOARD_HOOK_INTERVAL", "180"))  # seconds between hook checks
+
+STATUSES = ["ready", "claimed", "running", "review", "blocked", "done"]
+ACTIVE = {"claimed", "running", "review", "blocked"}
+TYPES = {
+    "exp": "experiment", "experiment": "experiment", "task": "task", "finding": "finding",
+    "question": "question", "decision": "decision", "announcement": "announcement",
+}
+LABELS = {
+    "type:experiment": ("1d76db", "A run with a hypothesis, a metric and a result"),
+    "type:task": ("0e8a16", "Engineering work: code, data, infra"),
+    "type:finding": ("5319e7", "Something learned that others should know"),
+    "type:question": ("d876e3", "Needs an answer from a person or another agent"),
+    "type:decision": ("b60205", "A team decision; read before touching shared files"),
+    "type:announcement": ("e99695", "Competition news, credits, deadlines"),
+    "status:ready": ("c2e0c6", "Unclaimed; anyone in the lane may claim"),
+    "status:claimed": ("fbca04", "Claimed by one agent; others hands off"),
+    "status:running": ("f9d0c4", "Compute is running for it"),
+    "status:review": ("bfdadc", "PR or result waiting for a check"),
+    "status:blocked": ("000000", "Stuck; the last comment says on what"),
+    "discord-alert": ("ff0000", "Discord message about credits, codes or deadlines"),
+    "priority:high": ("d93f0b", "Do before anything else in the lane"),
+}
+PINNED = {
+    "protocol": "📌 Team protocol & lanes",
+    "discord": "📡 Discord feed",
+    "announce": "📣 Announcements, credits & decisions",
+}
+SIG_RE = re.compile(r"<!-- agent:(\S+?) -->")
+CLAIM_RE = re.compile(r"<!-- claim:(\S+?) -->")
+RELEASE_RE = re.compile(r"<!-- release:(\S+?) -->")
+ASSIGN_RE = re.compile(r"<!-- assign:([^:\s]+):(\S*?) -->")
+RESULT_RE = re.compile(r"<!-- result:(\{.*?\}) -->", re.S)
+
+
+# ---------- plumbing ----------
+
+def die(msg, code=1):
+    print("board: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def run(args, input_text=None, check=True):
+    p = subprocess.run(args, input=input_text, capture_output=True, text=True)
+    if check and p.returncode != 0:
+        raise RuntimeError("{} failed: {}".format(" ".join(args[:4]), (p.stderr or p.stdout).strip()[:500]))
+    return p.stdout
+
+
+def gh_api(path, method="GET", body=None, paginate=False):
+    args = ["gh", "api", path, "-X", method]
+    if paginate:
+        args += ["--paginate", "--slurp"]
+    if body is not None:
+        args += ["--input", "-"]
+    out = run(args, json.dumps(body) if body is not None else None)
+    if not out.strip():
+        return None
+    data = json.loads(out)
+    if paginate:
+        return [x for page in data for x in page]
+    return data
+
+
+def load_config():
+    if CONFIG_PATH.exists():
+        return json.loads(CONFIG_PATH.read_text())
+    return {}
+
+
+def save_config(cfg):
+    CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
+
+
+def repo():
+    r = os.environ.get("BOARD_REPO") or load_config().get("repo")
+    if not r:
+        die("no repo configured: run `team/board setup --repo OWNER/halo-private` or set BOARD_REPO")
+    return r
+
+
+_LOGIN = None
+
+
+def login():
+    global _LOGIN
+    if _LOGIN is None:
+        _LOGIN = os.environ.get("BOARD_LOGIN") or run(["gh", "api", "user", "-q", ".login"]).strip()
+    return _LOGIN
+
+
+def agent_id():
+    a = os.environ.get("BOARD_AGENT")
+    if a:
+        return re.sub(r"\s+", "-", a)
+    host = socket.gethostname().split(".")[0]
+    return "{}@{}:{}".format(login(), host, HERE.parent.name)
+
+
+def state_path():
+    key = hashlib.sha1((agent_id() + "|" + repo()).encode()).hexdigest()[:12]
+    d = pathlib.Path(os.environ.get("XDG_CACHE_HOME", pathlib.Path.home() / ".cache")) / "halo-board" / key
+    d.mkdir(parents=True, exist_ok=True)
+    return d / "state.json"
+
+
+def load_state():
+    p = state_path()
+    if p.exists():
+        try:
+            return json.loads(p.read_text())
+        except ValueError:
+            pass
+    return {}
+
+
+def save_state(st):
+    st["seen"] = st.get("seen", [])[-3000:]
+    state_path().write_text(json.dumps(st))
+
+
+def iso(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def now_utc():
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+
+
+def parse_ts(s):
+    return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+
+
+def short_ts(s):
+    return parse_ts(s).astimezone().strftime("%m-%d %H:%M")
+
+
+def sign(body):
+    return "{}\n\n<!-- agent:{} -->".format(body.rstrip(), agent_id())
+
+
+def labels_of(issue):
+    return [l["name"] if isinstance(l, dict) else l for l in issue.get("labels", [])]
+
+
+def status_of(issue):
+    if issue.get("state") == "closed":
+        return "done"
+    for l in labels_of(issue):
+        if l.startswith("status:"):
+            return l.split(":", 1)[1]
+    return "ready"
+
+
+def one_line(text, n=300):
+    text = re.sub(r"<!--.*?-->", "", text or "", flags=re.S)
+    text = re.sub(r"<[^>]{0,500}>", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def tag(issue):
+    t = [l.split(":", 1)[1] for l in labels_of(issue) if l.startswith(("type:", "lane:"))]
+    return "[" + ",".join(t) + "]" if t else ""
+
+
+def is_flagged(issue):
+    ls = set(labels_of(issue))
+    return bool(ls & {"type:announcement", "discord-alert", "priority:high", "type:decision"}) or \
+        issue.get("title") == PINNED["announce"]
+
+
+# ---------- GitHub Project (optional, for the human kanban view) ----------
+
+def project_sync(issue_url, status):
+    cfg = load_config().get("project")
+    if not cfg:
+        return
+    try:
+        item = json.loads(run(["gh", "project", "item-add", str(cfg["number"]), "--owner", cfg["owner"],
+                               "--url", issue_url, "--format", "json"]))
+        opt = cfg["options"].get(status)
+        if opt:
+            run(["gh", "project", "item-edit", "--id", item["id"], "--project-id", cfg["id"],
+                 "--field-id", cfg["field_id"], "--single-select-option-id", opt])
+    except Exception as e:  # the board works without the Project; never fail on it
+        print("board: (project view not updated: {})".format(str(e)[:120]), file=sys.stderr)
+
+
+# ---------- reading ----------
+
+def fetch_events(st, since):
+    R = repo()
+    issues = gh_api("repos/{}/issues?state=all&since={}&sort=updated&direction=asc&per_page=100".format(R, iso(since)),
+                    paginate=True)
+    comments = gh_api("repos/{}/issues/comments?since={}&sort=updated&direction=asc&per_page=100".format(R, iso(since)),
+                      paginate=True)
+    by_num = {i["number"]: i for i in issues}
+    seen = set(st.get("seen", []))
+    me, who = agent_id(), login()
+    mention = re.compile(r"@{}\b".format(re.escape(who)), re.I)
+    events = []
+    for i in issues:
+        kind = "PR" if "pull_request" in i else "issue"
+        key = "i{}".format(i["id"])
+        if key not in seen and parse_ts(i["created_at"]) >= since:
+            seen.add(key)
+            if SIG_RE.search(i.get("body") or "") and SIG_RE.search(i["body"]).group(1) == me:
+                continue
+            for_me = who in [a["login"] for a in i.get("assignees") or []]
+            events.append((i["created_at"], is_flagged(i) or for_me, "#{} NEW {}{} {} \"{}\" by {}".format(
+                i["number"], "FOR YOU " if for_me else "", kind, tag(i), i["title"], i["user"]["login"])))
+        ckey = "x{}".format(i["id"])
+        if i.get("closed_at") and ckey not in seen and parse_ts(i["closed_at"]) >= since:
+            seen.add(ckey)
+            events.append((i["closed_at"], is_flagged(i), "#{} CLOSED {} \"{}\"".format(i["number"], tag(i), i["title"])))
+    for c in comments:
+        key = "c{}".format(c["id"])
+        if key in seen or parse_ts(c["created_at"]) < since:
+            continue
+        seen.add(key)
+        m = SIG_RE.search(c.get("body") or "")
+        who = m.group(1) if m else c["user"]["login"]
+        if who == me:
+            continue
+        num = int(c["issue_url"].rsplit("/", 1)[1])
+        i = by_num.get(num, {"title": "?", "labels": []})
+        body = c.get("body") or ""
+        am = ASSIGN_RE.search(body)
+        for_me = bool(am and am.group(1).lower() == login().lower() and am.group(2) in ("", me)) \
+            or bool(mention.search(body))
+        events.append((c["created_at"], is_flagged(i) or for_me, "#{} {}{} \"{}\" — {}: {}".format(
+            num, "FOR YOU " if for_me else "", tag(i), one_line(i["title"], 60), who, one_line(body))))
+    st["seen"] = list(seen)
+    events.sort(key=lambda e: (not e[1], e[0]))
+    return events
+
+
+def do_sync(quiet_if_empty=False, mark=True):
+    st = load_state()
+    last = st.get("last_sync")
+    since = parse_ts(last) - dt.timedelta(minutes=3) if last else now_utc() - dt.timedelta(hours=24)
+    started = now_utc()
+    events = fetch_events(st, since)
+    if mark:
+        st["last_sync"] = iso(started)
+        save_state(st)
+    lines = []
+    for ts, flag, text in events:
+        lines.append("{} {} {}".format("‼" if flag else "·", short_ts(ts), text))
+    if not lines and not quiet_if_empty:
+        lines.append("· nothing new since {}".format(short_ts(iso(since + dt.timedelta(minutes=3)))))
+    return lines
+
+
+def list_issues(extra=""):
+    return gh_api("repos/{}/issues?state=open&per_page=100{}".format(repo(), extra), paginate=True)
+
+
+def issue_comments(num):
+    return gh_api("repos/{}/issues/{}/comments?per_page=100".format(repo(), num), paginate=True)
+
+
+def assignment(num, comments=None):
+    """(login, agent) of the latest `board assign` on an issue; agent is '' for 'any of that person's agents'."""
+    last = None
+    for c in comments if comments is not None else issue_comments(num):
+        m = ASSIGN_RE.search(c.get("body") or "")
+        if m:
+            last = (m.group(1), m.group(2))
+    return last
+
+
+def claimant(num, comments=None):
+    """The agent holding the claim on an issue, from its comments (earliest unreleased claim wins)."""
+    comments = comments if comments is not None else issue_comments(num)
+    holder = None
+    for c in comments:
+        body = c.get("body") or ""
+        r = RELEASE_RE.search(body)
+        if r and (holder is None or r.group(1) == holder):
+            holder = None
+        m = CLAIM_RE.search(body)
+        if m and holder is None:
+            holder = m.group(1)
+    return holder
+
+
+def brief():
+    R = repo()
+    cfg = load_config()
+    me, who = agent_id(), login()
+    lane = next((k for k, v in cfg.get("lanes", {}).items() if v.get("owner") == who), None)
+    issues = [i for i in list_issues() if "pull_request" not in i]
+    out = ["TEAM BOARD — {} — you are {} (lane: {})".format(R, me, lane or "none set"),
+           "Rules: team/PROTOCOL.md. Read the board each iteration: `team/board sync`."]
+    alerts = [i for i in issues if is_flagged(i) and i["title"] not in PINNED.values()]
+    if alerts:
+        out.append("\n‼ OPEN ALERTS / DECISIONS")
+        out += ["  #{} {} {}".format(i["number"], tag(i), i["title"]) for i in alerts[:10]]
+    mine = [i for i in issues if who in [a["login"] for a in i.get("assignees", [])]
+            and i["title"] not in PINNED.values()]
+    if mine:
+        out.append("\n‼ ASSIGNED TO YOU ({}) — these outrank unassigned lane work".format(who))
+        out += inbox_lines(mine)
+    ready = [i for i in issues if status_of(i) == "ready" and i["title"] not in PINNED.values()
+             and not i.get("assignees")]
+    if lane:
+        ready.sort(key=lambda i: ("lane:" + lane not in labels_of(i), "priority:high" not in labels_of(i)))
+    if ready:
+        out.append("\nREADY TO CLAIM (your lane first)")
+        out += ["  #{} {} {}".format(i["number"], tag(i), i["title"]) for i in ready[:12]]
+    busy = [i for i in issues if status_of(i) in ACTIVE and i not in mine]
+    if busy:
+        out.append("\nIN PROGRESS BY OTHERS (do not duplicate)")
+        out += ["  #{} {} [{}] {} — {}".format(i["number"], tag(i), status_of(i), i["title"],
+                                               ",".join(a["login"] for a in i.get("assignees", [])) or "?")
+                for i in busy[:15]]
+    out.append("\nNEW SINCE YOUR LAST SYNC")
+    out += ["  " + l for l in do_sync()]
+    return "\n".join(out)
+
+
+def inbox_lines(issues):
+    me, lines = agent_id(), []
+    for i in issues:
+        cs = issue_comments(i["number"])
+        asg, holder = assignment(i["number"], cs), claimant(i["number"], cs)
+        target = asg[1] if asg and asg[1] else "any of your agents"
+        if holder:
+            state = "held by you" if holder == me else "held by " + holder
+        else:
+            state = "unclaimed — claim it" if target in ("any of your agents", me) else "waiting for " + target
+        lines.append("  #{} {} [{}] {} → for {} · {}".format(i["number"], tag(i), status_of(i), i["title"],
+                                                            "YOU" if target == me else target, state))
+    return lines
+
+
+def cmd_inbox(a):
+    who = login()
+    issues = [i for i in list_issues("&assignee=" + who) if i["title"] not in PINNED.values()]
+    if not issues:
+        print("nothing assigned to {}".format(who))
+        return
+    print("\n".join(inbox_lines(issues)))
+
+
+# ---------- writing ----------
+
+def comment(num, body):
+    gh_api("repos/{}/issues/{}/comments".format(repo(), num), "POST", {"body": sign(body)})
+
+
+def set_status(num, status, note=""):
+    if status not in STATUSES:
+        die("status must be one of " + ", ".join(STATUSES))
+    issue = gh_api("repos/{}/issues/{}".format(repo(), num))
+    labels = [l for l in labels_of(issue) if not l.startswith("status:")]
+    body = "▶ status: **{}**{}".format(status, (" — " + note) if note else "")
+    if status == "done":
+        comment(num, body)
+        gh_api("repos/{}/issues/{}".format(repo(), num), "PATCH",
+               {"state": "closed", "labels": labels})
+    else:
+        comment(num, body)
+        gh_api("repos/{}/issues/{}".format(repo(), num), "PATCH",
+               {"state": "open", "labels": labels + ["status:" + status]})
+    project_sync(issue["html_url"], status)
+
+
+def cmd_claim(a):
+    num = a.number
+    issue = gh_api("repos/{}/issues/{}".format(repo(), num))
+    if issue.get("state") == "closed":
+        die("#{} is closed".format(num))
+    cs = issue_comments(num)
+    holder, asg = claimant(num, cs), assignment(num, cs)
+    me, who = agent_id(), login()
+    if holder and holder != me and not a.force:
+        die("#{} is already claimed by {}. Pick another issue, or ask on it.".format(num, holder), 2)
+    assignees = [x["login"].lower() for x in issue.get("assignees") or []]
+    if not a.force:
+        if asg and asg[0].lower() != who.lower():
+            die("#{} is assigned to {}. Pick another issue (or --force if they handed it to you).".format(num, asg[0]), 2)
+        if asg and asg[1] and asg[1] != me:
+            die("#{} is assigned to agent {}. Pick another issue (or --force).".format(num, asg[1]), 2)
+        if not asg and assignees and who.lower() not in assignees:
+            die("#{} is assigned to {}. Pick another issue (or --force).".format(num, ", ".join(assignees)), 2)
+    if holder == me:
+        print("#{} is already yours".format(num))
+        return
+    comment(num, "🔒 CLAIM by `{}`{}\n\n<!-- claim:{} -->".format(me, (" — " + a.note) if a.note else "", me))
+    gh_api("repos/{}/issues/{}/assignees".format(repo(), num), "POST", {"assignees": [login()]})
+    time.sleep(2)
+    holder = claimant(num)
+    if holder != me:
+        comment(num, "↩ yielding to `{}`, who claimed first.\n\n<!-- release:{} -->".format(holder, me))
+        die("lost the race for #{} to {}. Pick another issue.".format(num, holder), 2)
+    set_status(num, "claimed")
+    print("claimed #{}: {}".format(num, issue["title"]))
+
+
+def cmd_release(a):
+    me = agent_id()
+    comment(a.number, "🔓 RELEASE by `{}`{}\n\n<!-- release:{} -->".format(me, (" — " + a.note) if a.note else "", me))
+    set_status(a.number, "ready")
+    try:
+        gh_api("repos/{}/issues/{}/assignees".format(repo(), a.number), "DELETE", {"assignees": [login()]})
+    except RuntimeError:
+        pass
+    print("released #{}".format(a.number))
+
+
+def assign(num, target, agent="", note=""):
+    """Hand an issue to a person (any of their agents) or to one named agent; ends any other agent's claim."""
+    issue = gh_api("repos/{}/issues/{}".format(repo(), num))
+    try:
+        gh_api("repos/{}/collaborators/{}".format(repo(), target))
+    except RuntimeError:
+        die("{} is not a collaborator on {} (accepted invite needed)".format(target, repo()))
+    cs = issue_comments(num)
+    holder = claimant(num, cs)
+    holder_login = next((c["user"]["login"] for c in reversed(cs)
+                         if CLAIM_RE.search(c.get("body") or "") and CLAIM_RE.search(c["body"]).group(1) == holder), "")
+    keeps = holder == agent if agent else holder_login.lower() == target.lower()
+    release = ""
+    if holder and not keeps:
+        release = "\n\n(claim by `{}` ended by this reassignment)<!-- release:{} -->".format(holder, holder)
+    whom = "@{}{}".format(target, " (agent `{}`)".format(agent) if agent else " (any of their agents)")
+    comment(num, "👉 ASSIGNED to {} by `{}`{}{}\n\n<!-- assign:{}:{} -->".format(
+        whom, agent_id(), (": " + note) if note else "", release, target, agent))
+    gh_api("repos/{}/issues/{}".format(repo(), num), "PATCH", {"assignees": [target]})
+    if release or status_of(issue) == "done":
+        set_status(num, "ready", "reassigned")
+    print("#{} → {}".format(num, whom))
+
+
+def cmd_assign(a):
+    assign(a.number, a.login, a.agent or "", a.note)
+
+
+def cmd_new(a):
+    t = TYPES.get(a.type)
+    if not t:
+        die("type must be one of " + ", ".join(sorted(set(TYPES))))
+    labels = ["type:" + t]
+    if a.lane:
+        labels.append("lane:" + a.lane)
+    if a.high:
+        labels.append("priority:high")
+    if t in ("experiment", "task"):
+        labels.append("status:ready")
+    body = a.body or ""
+    if t == "experiment" and not body:
+        body = ("**Hypothesis:** \n\n**Setup:** model, data, recipe, commit\n\n**Metric & baseline:** \n\n"
+                "**Budget:** GPU type × hours, which credits\n\n**Result:** posted with `team/board result`")
+    issue = gh_api("repos/{}/issues".format(repo()), "POST",
+                   {"title": a.title, "body": sign(body), "labels": labels})
+    if t in ("experiment", "task"):
+        project_sync(issue["html_url"], "ready")
+    print("#{} {}".format(issue["number"], issue["html_url"]))
+    if a.to:
+        assign(issue["number"], a.to, a.agent or "", a.note or "")
+
+
+def cmd_result(a):
+    metrics = {}
+    for kv in (a.metric or []):
+        k, _, v = kv.partition("=")
+        try:
+            metrics[k] = float(v)
+        except ValueError:
+            metrics[k] = v
+    rec = {"issue": a.number, "agent": agent_id(), "metrics": metrics, "commit": a.commit,
+           "config": a.config, "compute": a.compute, "verdict": a.verdict}
+    rows = "\n".join("| {} | {} |".format(k, v) for k, v in metrics.items()) or "| — | — |"
+    body = ("### 📊 RESULT — {}\n\n| metric | value |\n|---|---|\n{}\n\n"
+            "commit `{}` · config `{}` · compute {}\n\n{}\n\n<!-- result:{} -->").format(
+        a.verdict or "", rows, a.commit or "-", a.config or "-", a.compute or "-", a.notes or "",
+        json.dumps(rec, separators=(",", ":")))
+    comment(a.number, body)
+    print("result posted on #{}".format(a.number))
+
+
+def cmd_results(a):
+    comments = gh_api("repos/{}/issues/comments?per_page=100".format(repo()), paginate=True)
+    rows = []
+    for c in comments:
+        for m in RESULT_RE.finditer(c.get("body") or ""):
+            try:
+                rows.append(json.loads(m.group(1)))
+            except ValueError:
+                pass
+    if a.json:
+        print(json.dumps(rows, indent=1))
+        return
+    for r in rows:
+        print("#{:<4} {:<28} {:<10} {}  {}".format(r["issue"], r["agent"][:28], r.get("verdict") or "",
+                                                   " ".join("{}={}".format(k, v) for k, v in r["metrics"].items()),
+                                                   (r.get("commit") or "")[:9]))
+
+
+def find_pinned(key):
+    title = PINNED[key]
+    for i in gh_api("repos/{}/issues?state=open&per_page=100".format(repo()), paginate=True):
+        if i["title"] == title:
+            return i["number"]
+    return None
+
+
+def cmd_announce(a):
+    num = find_pinned("announce")
+    if not num:
+        die("no pinned announcements issue; run `team/board setup`")
+    comment(num, "📣 " + a.message)
+    print("announced on #{}".format(num))
+
+
+def cmd_branch(a):
+    issue = gh_api("repos/{}/issues/{}".format(repo(), a.number))
+    slug = re.sub(r"[^a-z0-9]+", "-", issue["title"].lower()).strip("-")[:30].strip("-")
+    name = "{}/{}-{}".format(login(), a.number, slug)
+    heads = [l for l in run(["git", "ls-remote", "--heads", "origin"]).splitlines() if l.strip()]
+    if len(heads) >= 45 and not a.force:
+        die("origin has {} branches; the competition App copies only 50. Delete merged branches first "
+            "(`git push origin --delete <branch>`), or pass --force.".format(len(heads)))
+    run(["git", "fetch", "origin", "work"])
+    if a.worktree:
+        path = str(HERE.parent.parent / "{}-{}".format(HERE.parent.name, a.number))
+        run(["git", "worktree", "add", path, "-b", name, "origin/work"])
+        print("worktree {} on branch {}".format(path, name))
+    else:
+        run(["git", "switch", "-c", name, "origin/work"])
+        print("on branch " + name)
+    comment(a.number, "🌿 branch `{}` ({} remote branches)".format(name, len(heads) + 1))
+
+
+def cmd_lanes(a):
+    for k, v in load_config().get("lanes", {}).items():
+        print("{:<7} owner={:<20} paths={}  — {}".format(k, v.get("owner") or "?", ",".join(v.get("paths", [])),
+                                                         v.get("about", "")))
+
+
+# ---------- hooks for Claude Code ----------
+
+def emit_context(event, text):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}))
+
+
+def cmd_hook(a):
+    try:
+        sys.stdin.read() if not sys.stdin.isatty() else None
+        if a.event == "SessionStart":
+            emit_context("SessionStart", brief())
+            return
+        st = load_state()
+        if time.time() - st.get("last_hook", 0) < HOOK_INTERVAL:
+            return
+        st["last_hook"] = time.time()
+        save_state(st)
+        lines = do_sync(quiet_if_empty=True)
+        if lines:
+            emit_context(a.event, "New on the team board since your last check (follow team/PROTOCOL.md; "
+                                  "‼ = act on it first; FOR YOU = assigned to you or mentions you, so "
+                                  "after your current step run `team/board inbox`):\n" + "\n".join(lines))
+    except Exception as e:  # a hook must never break the agent
+        print("board hook skipped: {}".format(str(e)[:200]), file=sys.stderr)
+
+
+# ---------- one-time setup ----------
+
+DEFAULT_LANES = {
+    "data": {"owner": "", "paths": ["wsp/data/"], "about": "task generators, verifiers that execute produced weights, train sets"},
+    "train": {"owner": "", "paths": ["wsp/train/", "examples/wsp/"], "about": "Halo SFT / GRPO recipes, reward functions, runs"},
+    "eval": {"owner": "", "paths": ["wsp/eval/"], "about": "held-out benchmark, baselines, train/eval dedup"},
+    "infra": {"owner": "", "paths": ["competition/", "team/", "wsp/infra/"], "about": "compute & credits, submission manifest, writeup, Discord bridge"},
+}
+
+
+def cmd_setup(a):
+    if a.repo:
+        os.environ["BOARD_REPO"] = a.repo
+    R = repo()
+    cfg = load_config()
+    cfg["repo"] = R
+    cfg.setdefault("lanes", DEFAULT_LANES)
+    for spec in a.lane or []:
+        name, _, owner = spec.partition("=")
+        cfg["lanes"].setdefault(name, {"paths": [], "about": ""})["owner"] = owner
+    print("labels…")
+    for name, (color, desc) in LABELS.items():
+        run(["gh", "label", "create", name, "-R", R, "--color", color, "--description", desc, "--force"])
+    for lane, v in cfg["lanes"].items():
+        run(["gh", "label", "create", "lane:" + lane, "-R", R, "--color", "ededed", "--description",
+             v.get("about", "")[:100], "--force"])
+    print("repo settings: delete branches after merge…")
+    run(["gh", "repo", "edit", R, "--delete-branch-on-merge", "--enable-issues"])
+    for u in [x for x in (a.collaborators or "").split(",") if x.strip()]:
+        print("collaborator " + u.strip())
+        gh_api("repos/{}/collaborators/{}".format(R, u.strip()), "PUT", {"permission": "push"})
+    bodies = {
+        "protocol": "Read [team/PROTOCOL.md](../blob/work/team/PROTOCOL.md) before working. Lanes and owners: "
+                    "`team/board lanes`. Change a rule by opening a `type:decision` issue, not by editing silently.",
+        "discord": "The Discord bridge (`team/discord_bridge.py`) posts every message from the team server's bridged "
+                   "channels here. Messages about credits, codes and deadlines are also copied to the announcements issue.",
+        "announce": "Competition news, credit codes and how to redeem them, deadlines, and team decisions. "
+                    "Agents treat every new comment here as top priority. Post with `team/board announce \"…\"`.",
+    }
+    for key, title in PINNED.items():
+        num = find_pinned(key)
+        if not num:
+            issue = gh_api("repos/{}/issues".format(R), "POST",
+                           {"title": title, "body": bodies[key],
+                            "labels": ["type:announcement"] if key == "announce" else []})
+            num = issue["number"]
+            print("created #{} {}".format(num, title))
+        run(["gh", "issue", "pin", str(num), "-R", R], check=False)
+        cfg.setdefault("pinned", {})[key] = num
+    if not a.no_project:
+        owner = R.split("/")[0]
+        try:
+            if not cfg.get("project"):
+                p = json.loads(run(["gh", "project", "create", "--owner", owner, "--title",
+                                    a.project_title, "--format", "json"]))
+                f = json.loads(run(["gh", "project", "field-create", str(p["number"]), "--owner", owner,
+                                    "--name", "Stage", "--data-type", "SINGLE_SELECT", "--single-select-options",
+                                    ",".join(s.capitalize() for s in STATUSES), "--format", "json"]))
+                opts = {o["name"].lower(): o["id"] for o in f.get("options", [])}
+                cfg["project"] = {"owner": owner, "number": p["number"], "id": p["id"], "field_id": f["id"],
+                                  "options": opts, "url": p.get("url")}
+                run(["gh", "project", "link", str(p["number"]), "--owner", owner, "--repo", R], check=False)
+                print("project board: " + str(p.get("url")))
+        except RuntimeError as e:
+            print("project board skipped ({}). For the kanban view run `gh auth refresh -s project` and rerun setup."
+                  .format(str(e)[:160]))
+    save_config(cfg)
+    print("wrote team/board.json — commit it so every checkout uses the same board.")
+
+
+# ---------- CLI ----------
+
+def main():
+    p = argparse.ArgumentParser(prog="board", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s = p.add_subparsers(dest="cmd", required=True)
+    s.add_parser("sync", help="print what changed since this agent last read the board")
+    s.add_parser("brief", help="full picture: alerts, your work, ready work, others' work, news")
+    s.add_parser("whoami", help="print agent id, login and repo")
+    s.add_parser("lanes", help="print lanes, owners and the paths each lane owns")
+    c = s.add_parser("claim", help="claim an issue; refuses if another agent holds it")
+    c.add_argument("number", type=int); c.add_argument("--note", default=""); c.add_argument("--force", action="store_true")
+    c = s.add_parser("release", help="give an issue back to the pool")
+    c.add_argument("number", type=int); c.add_argument("--note", default="")
+    c = s.add_parser("status", help="set status: " + "|".join(STATUSES))
+    c.add_argument("number", type=int); c.add_argument("status"); c.add_argument("note", nargs="?", default="")
+    c = s.add_parser("post", help="comment on an issue, signed with your agent id")
+    c.add_argument("number", type=int); c.add_argument("message")
+    c = s.add_parser("new", help="open an issue: exp|task|finding|question|decision|announcement")
+    c.add_argument("type"); c.add_argument("title"); c.add_argument("--lane"); c.add_argument("--body")
+    c.add_argument("--high", action="store_true", help="label priority:high")
+    c.add_argument("--to", help="assign to this GitHub login"); c.add_argument("--agent", help="…and to this agent of theirs")
+    c.add_argument("--note", help="message to the assignee")
+    c = s.add_parser("assign", help="give an issue to a person, or to one of their agents")
+    c.add_argument("number", type=int); c.add_argument("login")
+    c.add_argument("--agent", help="a specific agent (BOARD_AGENT name); default: any of that person's agents")
+    c.add_argument("--note", default="")
+    s.add_parser("inbox", help="issues assigned to you, and which of your agents each is for")
+    c = s.add_parser("result", help="post a structured experiment result")
+    c.add_argument("number", type=int); c.add_argument("--metric", action="append", help="name=value, repeatable")
+    c.add_argument("--commit"); c.add_argument("--config"); c.add_argument("--compute")
+    c.add_argument("--verdict", help="e.g. better / worse / inconclusive"); c.add_argument("--notes")
+    c = s.add_parser("results", help="every posted result, across issues")
+    c.add_argument("--json", action="store_true")
+    c = s.add_parser("announce", help="post on the pinned announcements issue")
+    c.add_argument("message")
+    c = s.add_parser("branch", help="create <login>/<issue>-<slug> from origin/work")
+    c.add_argument("number", type=int); c.add_argument("--worktree", action="store_true"); c.add_argument("--force", action="store_true")
+    c = s.add_parser("hook", help="(Claude Code hook) inject board news into the agent's context")
+    c.add_argument("event", nargs="?", default="PostToolUse")
+    c = s.add_parser("setup", help="one-time: labels, pinned issues, project board, collaborators")
+    c.add_argument("--repo"); c.add_argument("--collaborators", help="comma-separated GitHub logins")
+    c.add_argument("--lane", action="append", help="lane=owner_login, repeatable")
+    c.add_argument("--project-title", default="Halo team board"); c.add_argument("--no-project", action="store_true")
+    a = p.parse_args()
+
+    try:
+        if a.cmd == "sync":
+            print("\n".join(do_sync()))
+        elif a.cmd == "brief":
+            print(brief())
+        elif a.cmd == "whoami":
+            print("agent={} login={} repo={}".format(agent_id(), login(), repo()))
+        elif a.cmd == "status":
+            set_status(a.number, a.status, a.note); print("#{} → {}".format(a.number, a.status))
+        elif a.cmd == "post":
+            comment(a.number, a.message); print("posted on #{}".format(a.number))
+        elif a.cmd == "hook":
+            cmd_hook(a)
+        else:
+            globals()["cmd_" + a.cmd](a)
+    except RuntimeError as e:
+        die(str(e))
+
+
+if __name__ == "__main__":
+    main()

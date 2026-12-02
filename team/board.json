@@ -1,0 +1,41 @@
+{
+  "repo": "armorfaye/halo-private",
+  "lanes": {
+    "infra": {
+      "owner": "armorfaye",
+      "paths": [
+        "competition/",
+        "team/",
+        "wsp/infra/"
+      ],
+      "about": "compute & credits, submission manifest, writeup, Discord bridge"
+    },
+    "data": {
+      "owner": "userjackshi",
+      "paths": [
+        "wsp/data/"
+      ],
+      "about": "task generators, verifiers that execute produced weights, train sets"
+    },
+    "train": {
+      "owner": "JamesGongYC",
+      "paths": [
+        "wsp/train/",
+        "examples/wsp/"
+      ],
+      "about": "Halo SFT / GRPO recipes, reward functions, runs"
+    },
+    "eval": {
+      "owner": "",
+      "paths": [
+        "wsp/eval/"
+      ],
+      "about": "held-out benchmark, baselines, train/eval dedup"
+    }
+  },
+  "pinned": {
+    "protocol": 1,
+    "discord": 2,
+    "announce": 3
+  }
+}

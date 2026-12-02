@@ -12,6 +12,7 @@ wandb/
 # (Claude Code and Codex discovery). Ignore all other personal/local agent state (settings, locks).
 .claude/*
 !.claude/skills
+!.claude/settings.json
 .agents/*
 !.agents/skills
 .cursor/
