@@ -89,6 +89,30 @@ def test_malformed_answers_score_zero():
         validate_weights({**oracle, "conv_b": [float("nan")] * len(oracle["conv_b"])}, spec.arch)
 
 
+def test_hostile_answers_score_zero_without_raising():
+    spec = _tasks("train", 1, seed=6)[0]
+    oracle = build_oracle_weights(spec)
+    as_strings = {k: json.loads(json.dumps(v), parse_float=str, parse_int=str) for k, v in oracle.items()}
+    for text in (
+        'answer {"conv_w": ' + "1" * 5000 + "}",
+        _answer({**oracle, "conv_b": [10**400] * len(oracle["conv_b"])}),
+        '{"conv_w": ' + "[" * 100000 + "]" * 100000 + "}",
+        '{"a":[' * 8000,
+        _answer(as_strings),
+        _answer({**oracle, "conv_b": [True] * len(oracle["conv_b"])}),
+    ):
+        result = score_response(spec, text, n=64)
+        assert result["reward"] == 0.0 and result["error"], text[:60]
+
+
+def test_a_pattern_blind_detector_scores_near_chance():
+    # One fixed answer for every line/motif task: fire when some 3x3 window holds four lit pixels.
+    blind = _answer({"conv_w": [[[[1.0] * 3] * 3]], "conv_b": [-3.0], "out_w": [[0.0], [1.0]], "out_b": [0.5, 0.0]})
+    tasks = [s for s in _tasks("train", 120, seed=7) if s.family in ("line", "motif")]
+    rewards = [score_response(spec, blind, n=256)["reward"] for spec in tasks]
+    assert np.mean(rewards) < 0.15
+
+
 def test_find_weights_json_takes_the_last_object():
     first, last = {"conv_w": [[1]]}, {"conv_w": [[2]]}
     assert find_weights_json(f"```json\n{json.dumps(first)}\n```\nthen\n```json\n{json.dumps(last)}\n```") == last

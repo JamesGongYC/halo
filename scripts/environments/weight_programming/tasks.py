@@ -273,12 +273,14 @@ def _draw_candidate(spec: TaskSpec, want: int, rng: np.random.Generator) -> np.n
     for _ in range(int(rng.integers(0, 3))):
         distractor = _near_miss(primitives[rng.integers(len(primitives))], rng)
         _stamp(canvas, build_mask(distractor, arch.kernel), arch, rng)
+    # Each slot draws its pattern or a near miss of it, so the number of objects says nothing about the class.
     if spec.family == "compose":
         for primitive in primitives:
-            if rng.random() < 0.5:
-                _stamp(canvas, build_mask(primitive, arch.kernel), arch, rng)
-    elif want:
-        _stamp(canvas, build_mask(params, arch.kernel), arch, rng)
+            shown = primitive if rng.random() < 0.5 else _near_miss(primitive, rng)
+            _stamp(canvas, build_mask(shown, arch.kernel), arch, rng)
+    else:
+        shown = params if want else _near_miss(params, rng)
+        _stamp(canvas, build_mask(shown, arch.kernel), arch, rng)
     image = canvas[None]
     return 1.0 - image if spec.family == "dark_motif" else image
 
@@ -364,13 +366,14 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
     }
 
 
-def _grid(image: np.ndarray) -> str:
+def _grid(image: np.ndarray, dark: bool) -> str:
     if image.shape[0] == 3:
         letters = np.full(image.shape[1:], ".", dtype=object)
         for channel, letter in enumerate("RGB"):
             letters[image[channel] == 1] = letter
         return "\n".join("".join(row) for row in letters)
-    return "\n".join("".join("#" if v else "." for v in row) for row in image[0])
+    marked = image[0] == 0 if dark else image[0] == 1
+    return "\n".join("".join("#" if v else "." for v in row) for row in marked)
 
 
 def _describe_primitive(primitive: dict) -> str:
@@ -407,7 +410,11 @@ def build_prompt(spec: TaskSpec) -> str:
         legend = "Grids show R, G or B for a lit pixel and '.' for an unlit one."
     else:
         pixels = "1 channel, each pixel 0 or 1"
-        legend = "Grids show '#' for 1 and '.' for 0."
+        legend = (
+            "Grids show '#' for a dark pixel (0) and '.' for a light one (1)."
+            if spec.family == "dark_motif"
+            else "Grids show '#' for 1 and '.' for 0."
+        )
     ring = 1 if spec.family == "dark_motif" else 0
     template = _TEMPLATES[spec.family][spec.template]
     if spec.family == "line":
@@ -434,7 +441,8 @@ def build_prompt(spec: TaskSpec) -> str:
     if spec.n_examples:
         images, labels = sample_images(spec, spec.n_examples, np.random.default_rng([spec.visible_seed, 0]))
         order = np.random.default_rng([spec.visible_seed, 2]).permutation(spec.n_examples)
-        examples = [f"Example {i + 1} (class {labels[j]}):\n{_grid(images[j])}" for i, j in enumerate(order)]
+        dark = spec.family == "dark_motif"
+        examples = [f"Example {i + 1} (class {labels[j]}):\n{_grid(images[j], dark)}" for i, j in enumerate(order)]
         parts.append("Labeled examples:\n\n" + "\n\n".join(examples))
     parts.append("Reason it through, then end your answer with the JSON object in a ```json block.")
     return "\n\n".join(parts)

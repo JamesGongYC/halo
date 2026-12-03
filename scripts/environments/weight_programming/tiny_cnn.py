@@ -10,6 +10,10 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
 MAX_ABS_WEIGHT = 1000.0
+# The weights object closes the answer, so only the last few "{" can open it; this bounds the bare-object scan.
+MAX_BARE_OBJECT_STARTS = 64
+# What json and numpy raise on hostile input beyond a decode error: over-long or huge integers, deep nesting.
+_HOSTILE_INPUT_ERRORS = (ValueError, OverflowError, RecursionError)
 POOLS = ("max", "avg")
 _FENCED_JSON = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
 
@@ -60,7 +64,7 @@ class Arch:
 def _parse_object(text: str) -> dict | None:
     try:
         parsed = json.loads(text)
-    except json.JSONDecodeError:
+    except _HOSTILE_INPUT_ERRORS:
         return None
     return parsed if isinstance(parsed, dict) else None
 
@@ -72,20 +76,21 @@ def find_weights_json(text: str) -> dict | None:
         if parsed is not None and "conv_w" in parsed:
             return parsed
     decoder = json.JSONDecoder()
-    found = None
-    for match in re.finditer(r"\{", text):
+    starts = [match.start() for match in re.finditer(r"\{", text)][-MAX_BARE_OBJECT_STARTS:]
+    for start in reversed(starts):
         try:
-            parsed, _ = decoder.raw_decode(text, match.start())
-        except json.JSONDecodeError:
+            parsed, _ = decoder.raw_decode(text, start)
+        except _HOSTILE_INPUT_ERRORS:
             continue
         if isinstance(parsed, dict) and "conv_w" in parsed:
-            found = parsed
-    return found
+            return parsed
+    return None
 
 
 def validate_weights(raw: object, arch: Arch) -> dict[str, np.ndarray]:
     """Float64 tensors of ``arch``'s shapes; raises ``WeightFormatError`` on a missing or extra key, a wrong shape,
-    a non-number, a non-finite value or one above ``MAX_ABS_WEIGHT`` in magnitude."""
+    a value that is not a JSON number (strings and booleans included), a non-finite value or one above
+    ``MAX_ABS_WEIGHT`` in magnitude."""
     expected = arch.shapes()
     if not isinstance(raw, dict):
         raise WeightFormatError("the answer is not a JSON object")
@@ -96,11 +101,17 @@ def validate_weights(raw: object, arch: Arch) -> dict[str, np.ndarray]:
     tensors = {}
     for name, shape in expected.items():
         try:
-            tensor = np.asarray(raw[name], dtype=np.float64)
-        except (TypeError, ValueError) as err:
+            cells = np.asarray(raw[name], dtype=object)
+        except _HOSTILE_INPUT_ERRORS as err:
             raise WeightFormatError(f"{name} is not a nested list of numbers") from err
-        if tensor.shape != shape:
-            raise WeightFormatError(f"{name} has shape {list(tensor.shape)}, expected {list(shape)}")
+        if cells.shape != shape:
+            raise WeightFormatError(f"{name} has shape {list(cells.shape)}, expected {list(shape)}")
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in cells.flat):
+            raise WeightFormatError(f"{name} holds a value that is not a plain number")
+        try:
+            tensor = cells.astype(np.float64)
+        except OverflowError as err:
+            raise WeightFormatError(f"{name} holds a value above {MAX_ABS_WEIGHT:g} in magnitude") from err
         if not np.all(np.isfinite(tensor)) or np.max(np.abs(tensor), initial=0.0) > MAX_ABS_WEIGHT:
             raise WeightFormatError(f"{name} holds a non-finite value or one above {MAX_ABS_WEIGHT:g} in magnitude")
         tensors[name] = tensor
