@@ -1,6 +1,7 @@
 """The ``weight_programming`` GRPO environment: the model reads a TinyCNN task and answers with weights, graded by
 the accuracy of the written network on hidden images. Importing this module registers it; launch training through
-``train_grpo.py``, which imports it before the stock environmental GRPO script."""
+``train_grpo.py``, which imports it before the stock environmental GRPO script. ``test_tool: true`` needs a rollout
+server launched with its family's tool parser (the vLLM compose default; agent-docs Rollout Servers lists each)."""
 
 import json
 import secrets
