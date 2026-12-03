@@ -24,11 +24,11 @@
       "track": "ft-gemma",
       "about": "ft-gemma on gemma"
     },
-    "mistral": {
+    "inkling": {
       "owner": "mathingleft",
-      "branch": "model/mistral",
-      "track": "ft-mistral",
-      "about": "ft-mistral on mistral"
+      "branch": "model/inkling",
+      "track": "ft-inkling",
+      "about": "ft-inkling on inkling"
     }
   },
   "pinned": {
