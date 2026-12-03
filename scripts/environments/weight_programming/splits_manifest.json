@@ -1,0 +1,67 @@
+{
+  "test-id": {
+    "axes": {
+      "in-distribution": 500
+    },
+    "families": {
+      "color": 76,
+      "compose": 175,
+      "count": 51,
+      "line": 68,
+      "motif": 130
+    },
+    "records": 500,
+    "sha256": "05bcd5720edccd4da4ab949ae7459a503862c2d8b367beeda605a8021ae1abc7"
+  },
+  "test-ood": {
+    "axes": {
+      "count-16": 94,
+      "dark-motif": 99,
+      "held-out-motif": 97,
+      "kernel-5": 88,
+      "paraphrase": 103,
+      "xor": 119
+    },
+    "families": {
+      "color": 13,
+      "compose": 152,
+      "count": 107,
+      "dark_motif": 99,
+      "line": 100,
+      "motif": 129
+    },
+    "records": 600,
+    "sha256": "8f4e59bc18738eb04fda3be555731ddb36e535eaef0bf9ad472197528f287dc3"
+  },
+  "train": {
+    "axes": {
+      "in-distribution": 20000
+    },
+    "families": {
+      "color": 2410,
+      "compose": 6878,
+      "count": 2467,
+      "line": 2567,
+      "motif": 5678
+    },
+    "records": 20000,
+    "sha256": "4c3c33182c409c2c44213b3254f1589859bb6d31c2ecdb5fe308aeab8764bdcd"
+  },
+  "val": {
+    "axes": {
+      "larger-image": 80,
+      "unseen-color-pair": 64,
+      "unseen-motif": 86,
+      "unseen-threshold": 70
+    },
+    "families": {
+      "color": 83,
+      "compose": 57,
+      "count": 70,
+      "line": 12,
+      "motif": 78
+    },
+    "records": 300,
+    "sha256": "90ba217c9df98b618e6422af5882caa2a3cb8b2859cc05954fa51789652dc1e1"
+  }
+}
