@@ -1,4 +1,4 @@
-"""Step-by-step derivations of the oracle weights of a weight-programming task, as SFT rows (system, user, assistant)
+"""Step-by-step derivations of the weights of a weight-programming task, as SFT rows (system, user, assistant)
 that end in the weights JSON. Every row is scored with the environment's own scorer and must reach reward 1.0.
 Run from the repository root:
     python -m scripts.environments.weight_programming.derivations --splits <dir> --split train --out <file.jsonl>"""
@@ -16,7 +16,9 @@ from scripts.environments.weight_programming.tasks import (
     COLORS,
     SYSTEM_PROMPT,
     TaskSpec,
+    build_legend,
     build_mask,
+    build_oracle_weights,
     score_response,
 )
 
@@ -31,11 +33,20 @@ _RULES = {
     "antidiagonal": "cells (i, {last}-i) for i = 0 to {last}",
 }
 _KERNEL_BLOCK = re.compile(r"^conv_w\[(\d+)\]\[(\d+)\]:[^\n]*\n((?:\[[^\n]*\]\n?)+)", re.MULTILINE)
-_OP_READOUT = {
-    "and": ("hA + hB", "1.5"),
-    "or": ("hA + hB", "0.5"),
-    "and_not": ("hA - hB", "0.5"),
-    "xor": ("hA + hB", "0.5"),
+_LEGEND_ONE = re.compile(r"'#' for[^01]*([01])")
+# One hidden unit per conjunction: its hid_w row, its hid_b, and the ReLU it computes.
+_UNIT_ROWS = {
+    "A and B": ([1.0, 1.0], -1.0, "ReLU(fA + fB - 1)"),
+    "A and not B": ([1.0, -1.0], 0.0, "ReLU(fA - fB)"),
+    "B and not A": ([-1.0, 1.0], 0.0, "ReLU(fB - fA)"),
+    "A": ([1.0, 0.0], 0.0, "ReLU(fA)"),
+    "B": ([0.0, 1.0], 0.0, "ReLU(fB)"),
+}
+_OP_UNITS = {"and": ("A and B",), "or": ("A", "B"), "and_not": ("A and not B",)}
+_OP_FORMULA = {
+    "and": 'The rule is "A and B", one conjunction.',
+    "or": 'The rule "A or B" is "A" or "B", two conjunctions that are each one pattern.',
+    "and_not": 'The rule is "A and not B", one conjunction.',
 }
 
 
@@ -53,44 +64,57 @@ def _positions_line(spec: TaskSpec) -> str:
     return f"The valid {arch.kernel}x{arch.kernel} convolution on a {arch.size}x{arch.size} image has ({arch.size}-{arch.kernel}+1)^2 = {side}^2 = {side * side} positions."
 
 
-def _filter_lines(
-    primitive: dict, spec: TaskSpec, name: str | None, rng: random.Random, dark: bool = False
-) -> list[str]:
-    """The matched filter of one pattern: the cells it names, its +2/-2 weights, its bias and why a match gives 1."""
-    k, mid = spec.arch.kernel, spec.arch.kernel // 2
+def _symbol_value(legend: str) -> int:
+    """The pixel value the legend gives to '#'."""
+    return int(_LEGEND_ONE.search(legend).group(1))
+
+
+def _legend_filter(mask: np.ndarray, legend: str) -> tuple[np.ndarray, np.ndarray]:
+    """The must-be-1 and must-be-0 cell masks of a pattern whose '#' cells are ``mask == 1``, read through the legend."""
+    hashes, dots = mask == 1, mask == -1
+    return (hashes, dots) if _symbol_value(legend) == 1 else (dots, hashes)
+
+
+def _legend_kernel(primitive: dict, spec: TaskSpec) -> tuple[np.ndarray, float]:
+    """Weight +2 on the must-be-1 cells, -2 on the must-be-0 cells, 0 elsewhere, and bias 1 - 2 * (number of must-be-1)."""
+    must_one, must_zero = _legend_filter(build_mask(primitive, spec.arch.kernel), build_legend(spec))
+    return 2.0 * must_one - 2.0 * must_zero, 1.0 - 2.0 * float(must_one.sum())
+
+
+def _filter_lines(primitive: dict, spec: TaskSpec, name: str | None, rng: random.Random) -> list[str]:
+    """The matched filter of one pattern, built from the values the prompt's legend gives its symbols."""
+    k = spec.arch.kernel
+    legend = build_legend(spec)
     mask = build_mask(primitive, k)
-    on, off = int((mask == 1).sum()), int((mask == -1).sum())
+    must_one, must_zero = _legend_filter(mask, legend)
+    ones, zeros = int(must_one.sum()), int(must_zero.sum())
     who = f"{name}: " if name else ""
     if primitive["kind"] == "line":
         length = primitive["length"]
-        rule = _RULES[primitive["orientation"]].format(mid=mid, last=length - 1)
+        rule = _RULES[primitive["orientation"]].format(mid=k // 2, last=length - 1)
         lines = [
-            f"{who}a {primitive['orientation']} run of {length} lit pixels covers window cells {_cells(mask == 1)} ({rule})."
+            f'{who}The prompt says "{legend}" so a lit pixel is 1. A {primitive["orientation"]} run of {length} lit pixels covers window cells {_cells(must_one)} ({rule}).',
+            f"Those {ones} must-be-1 cells get weight +2; every other cell is free, weight 0.",
         ]
-        lines.append(f"Weight 2 on those {on} cells, 0 on every other cell.")
-        violation = "a run cell is off"
-    elif dark:
-        lines = [
-            f"{who}the '#' cells (must be dark, pixel 0) are {_cells(mask == 1)}; the '.' cells (must be light, pixel 1) are {_cells(mask == -1)}."
-        ]
-        lines.append(f"Weight -2 on the {on} dark cells, +2 on the {off} light cells, 0 elsewhere.")
-        violation = "a dark cell is light or a light cell is dark"
+        violation = "a run cell is 0"
     else:
+        value = _symbol_value(legend)
+        wording = " The pattern is given as '#' on, '.' off." if value == 1 else ""
         lines = [
-            f"{who}the '#' cells (must be on) are {_cells(mask == 1)}; the '.' cells (must be off) are {_cells(mask == -1)}."
+            f"""{who}The prompt says "{legend}" so '#' = {value} and '.' = {1 - value}.{wording}""",
+            f"Must-be-1 cells: {_cells(must_one)}. Must-be-0 cells: {_cells(must_zero)}.",
+            f"Weight +2 on the {ones} must-be-1 cells, -2 on the {zeros} must-be-0 cells, 0 elsewhere.",
         ]
-        lines.append(f"Weight 2 on the {on} '#' cells, -2 on the {off} '.' cells, 0 elsewhere.")
-        violation = "a '#' cell is off or a '.' cell is lit"
+        violation = "a must-be-1 cell is 0 or a must-be-0 cell is 1"
     if primitive["kind"] == "motif" and k > 3:
         lines.append(f"The pattern fills the top-left 3x3 of the {k}x{k} window; the rest of the window is 0.")
-    count = off if dark else on
-    bias = 1 - 2 * count
-    lines.append(f"Bias{f' for {name}' if name else ''}: 1 - 2*{count} = {bias}.")
+    bias = 1 - 2 * ones
+    lines.append(f"Bias{f' for {name}' if name else ''}: 1 - 2*{ones} = {bias}.")
     lines.append(
         _say(
             rng,
-            f"A full match sums to 2*{count} + ({bias}) = 1, so ReLU gives 1. Each violation ({violation}) lowers the sum by 2, so the sum is at most -1 and ReLU gives 0.",
-            f"With every cell right the sum is 2*{count} + ({bias}) = 1 and ReLU keeps 1. Any violation ({violation}) costs 2, leaving at most -1, which ReLU turns into 0.",
+            f"A full match sums to 2*{ones} + ({bias}) = 1, so ReLU gives 1. Each violation ({violation}) lowers the sum by 2, so the sum is at most -1 and ReLU gives 0.",
+            f"With every cell right the sum is 2*{ones} + ({bias}) = 1 and ReLU keeps 1. Any violation ({violation}) costs 2, leaving at most -1, which ReLU turns into 0.",
         )
     )
     return lines
@@ -98,7 +122,6 @@ def _filter_lines(
 
 def _single_pattern(spec: TaskSpec, rng: random.Random) -> list[str]:
     arch = spec.arch
-    dark = spec.family == "dark_motif"
     thing = f"the {spec.params['orientation']} run" if spec.family == "line" else "the pattern"
     lines = [
         _say(
@@ -107,7 +130,7 @@ def _single_pattern(spec: TaskSpec, rng: random.Random) -> list[str]:
             "Step 1: write one filter that fires on the pattern.",
         )
     ]
-    lines += _filter_lines(spec.params, spec, None, rng, dark)
+    lines += _filter_lines(spec.params, spec, None, rng)
     lines += [
         "Step 2: pooling and readout.",
         _positions_line(spec),
@@ -128,7 +151,7 @@ def _count(spec: TaskSpec, rng: random.Random) -> list[str]:
         "Step 1: read each pixel through the centre tap.",
         _positions_line(spec),
         f"Weight 1 at the centre ({mid}, {mid}) of the {k}x{k} window, 0 elsewhere, bias 0. Each position outputs the pixel at its window centre, so ReLU changes nothing.",
-        f"The empty border ring of {k - 1} pixels holds no lit pixel, so every lit pixel is the centre of exactly one window. The conv outputs sum to the lit count.",
+        f"The empty border ring of {k - 1} pixels holds no lit pixel, so every lit pixel is the centre of one window and no other. The conv outputs sum to the lit count.",
         "Step 2: average pool and readout.",
         f"Average pool over {positions} positions gives f = count/{positions}.",
         _say(
@@ -150,7 +173,7 @@ def _color(spec: TaskSpec, rng: random.Random) -> list[str]:
         f"Input channels are red 0, green 1, blue 2. Here a = {a} is channel {ia} and b = {b} is channel {ib}.",
         f"Output channel 0: conv_w[0][{ia}][{mid}][{mid}] = 1 and conv_w[0][{ib}][{mid}][{mid}] = -1. Output channel 1 is the reverse: conv_w[1][{ia}][{mid}][{mid}] = -1 and conv_w[1][{ib}][{mid}][{mid}] = 1. Every other conv weight and both conv biases are 0.",
         f"On a {a} pixel the outputs are (1, -1), so ReLU gives (1, 0). On a {b} pixel they are (-1, 1), so ReLU gives (0, 1). On an empty pixel or the third colour both are 0.",
-        f"Each lit pixel is the centre of exactly one window, because the empty border ring is {k - 1} pixels wide. So channel 0 counts {a} pixels and channel 1 counts {b} pixels.",
+        f"Each lit pixel is the centre of one window and no other, because the empty border ring is {k - 1} pixels wide. So channel 0 counts {a} pixels and channel 1 counts {b} pixels.",
         "Step 2: average pool and readout.",
         f"Average pool over {positions} positions gives f0 = count_{a}/{positions} and f1 = count_{b}/{positions}.",
         _say(
@@ -161,9 +184,22 @@ def _color(spec: TaskSpec, rng: random.Random) -> list[str]:
     ]
 
 
+def _compose_weights(conv_w: list, conv_b: list, units: tuple[str, ...], hidden: int) -> dict:
+    """Compose weights with one hidden unit per conjunction of ``units`` (names of ``_UNIT_ROWS``), the rest zero."""
+    rows = [_UNIT_ROWS[u] for u in units] + [([0.0, 0.0], 0.0, "")] * (hidden - len(units))
+    return {
+        "conv_w": conv_w,
+        "conv_b": conv_b,
+        "hid_w": [list(row[0]) for row in rows],
+        "hid_b": [row[1] for row in rows],
+        "out_w": [[0.0] * hidden, [1.0] * len(units) + [0.0] * (hidden - len(units))],
+        "out_b": [0.5, 0.0],
+    }
+
+
 def _compose(spec: TaskSpec, rng: random.Random, weights: dict) -> list[str]:
-    op = spec.params["op"]
-    hid, out_w, out_b = weights["hid_w"], weights["out_w"], weights["out_b"]
+    units = _OP_UNITS[spec.params["op"]]
+    hid, hid_b, out_w = weights["hid_w"], weights["hid_b"], weights["out_w"]
     lines = ["Step 1: one matched filter per pattern, each with its own bias."]
     for name, key in (("A", "a"), ("B", "b")):
         lines += _filter_lines(spec.params[key], spec, name, rng)
@@ -171,24 +207,30 @@ def _compose(spec: TaskSpec, rng: random.Random, weights: dict) -> list[str]:
         "Step 2: pooling.",
         _positions_line(spec),
         "Max pool gives fA and fB, each 1 if that pattern appears somewhere and 0 if not. The empty border ring keeps every placement inside some window.",
-        "Step 3: hidden layer and readout.",
+        "Step 3: hidden layer and readout. Write the rule as an OR of conjunctions, one hidden unit per conjunction.",
+        _OP_FORMULA[spec.params["op"]],
     ]
-    if op == "xor":
-        lines.append(
-            "Hidden layer: hA = ReLU(fA - fB) and hB = ReLU(fB - fA), so exactly one of them is 1 when the patterns differ."
-        )
-    else:
-        lines.append("Hidden layer is the identity: hA = ReLU(fA) = fA and hB = ReLU(fB) = fB.")
-    expression, bar = _OP_READOUT[op]
-    lines.append(f"Class 1 logit = {expression}. Class 0 logit = {bar}. Class 1 wins iff {expression} > {bar}.")
+    for i, row in enumerate(hid):
+        if i < len(units):
+            _, _, relu = _UNIT_ROWS[units[i]]
+            lines.append(
+                f'Unit {i + 1} is "{units[i]}": h{i + 1} = {relu}, hid_w row {_format_tensor(row, 0)}, hid_b {_format_number(hid_b[i])}.'
+            )
+        else:
+            lines.append(f"Unit {i + 1} is unused: hid_w row {_format_tensor(row, 0)}, hid_b 0.")
+    used = _format_tensor(out_w[1], 0)
+    lines.append(
+        f"Class 1 logit = the sum of the used units (out_w row 1 = {used}). Class 0 logit = 0.5 (out_w row 0 = {_format_tensor(out_w[0], 0)}, out_b = [0.5, 0]). Class 1 wins iff at least one conjunction holds."
+    )
     lines.append("Check all four cases:")
     for fa in (0, 1):
         for fb in (0, 1):
-            h = np.maximum(np.array(hid) @ np.array([fa, fb]), 0.0)
-            one = float(np.array(out_w)[1] @ h + out_b[1])
-            zero = float(np.array(out_w)[0] @ h + out_b[0])
+            h = np.maximum(np.array(hid) @ np.array([fa, fb]) + np.array(hid_b), 0.0)
+            one = float(np.array(out_w)[1] @ h + weights["out_b"][1])
+            zero = float(np.array(out_w)[0] @ h + weights["out_b"][0])
+            units_text = ", ".join(f"h{i + 1}={int(v)}" for i, v in enumerate(h))
             lines.append(
-                f"fA={fa}, fB={fb}: hA={int(h[0])}, hB={int(h[1])}, class 1 = {one:g}, class 0 = {zero:g}, so class {int(one > zero)}."
+                f"fA={fa}, fB={fb}: {units_text}, class 1 = {one:g}, class 0 = {zero:g}, so class {int(one > zero)}."
             )
     return lines
 
@@ -251,15 +293,30 @@ def parse_kernel_blocks(text: str) -> list[tuple[int, int, list[list[float]]]]:
 def verify_kernel_blocks(record_id: str, text: str, weights: dict) -> None:
     expected = [(o, c, kernel) for o, kernels in enumerate(weights["conv_w"]) for c, kernel in enumerate(kernels)]
     if parse_kernel_blocks(text) != expected:
-        raise ValueError(f"{record_id}: the conv_w blocks of the derivation differ from the oracle's kernels")
+        raise ValueError(f"{record_id}: the conv_w blocks of the derivation differ from the weights it writes")
 
 
-def build_derivation(spec: TaskSpec, row_id: str, weights: dict, allow_held_out: bool = False) -> str:
-    """The reasoning that derives ``weights`` for ``spec``, with wording picked from ``row_id``; raises on a
-    held-out family or op unless ``allow_held_out``."""
+def build_derived_weights(spec: TaskSpec) -> dict:
+    """The weights ``build_derivation`` writes: its pattern filters are built from the prompt's legend and its
+    compose readout is an OR of conjunctions over the hidden layer."""
+    weights = build_oracle_weights(spec)
+    if spec.family == "compose":
+        filters = [_legend_kernel(spec.params[key], spec) for key in ("a", "b")]
+        conv_w, conv_b = [[f[0].tolist()] for f in filters], [f[1] for f in filters]
+        return _compose_weights(conv_w, conv_b, _OP_UNITS[spec.params["op"]], spec.arch.hidden)
+    if spec.family in ("line", "motif", "dark_motif"):
+        kernel, bias = _legend_kernel(spec.params, spec)
+        return {**weights, "conv_w": kernel[None, None].tolist(), "conv_b": [bias]}
+    return weights
+
+
+def build_derivation(spec: TaskSpec, row_id: str, allow_held_out: bool = False) -> tuple[str, dict]:
+    """The reasoning that derives the weights it returns for ``spec``, with wording picked from ``row_id``; raises
+    on a held-out family or op unless ``allow_held_out``."""
     if not allow_held_out:
         _reject_held_out(spec)
     rng = random.Random(row_id)
+    weights = build_derived_weights(spec)
     if spec.family == "count":
         lines = _count(spec, rng)
     elif spec.family == "color":
@@ -268,20 +325,18 @@ def build_derivation(spec: TaskSpec, row_id: str, weights: dict, allow_held_out:
         lines = _compose(spec, rng, weights)
     else:
         lines = _single_pattern(spec, rng)
-    return "\n".join(lines) + "\n\n" + _kernel_section(spec, weights)
+    return "\n".join(lines) + "\n\n" + _kernel_section(spec, weights), weights
 
 
 def build_row(record: dict, mode: str, allow_held_out: bool = False) -> dict:
     """One SFT row for a split record; raises if the assistant turn does not score reward 1.0."""
     spec = TaskSpec.from_json(record["task"])
-    weights = json.loads(record["oracle_weights"])
-    block = f"```json\n{format_weights(weights)}\n```"
     if mode == "json-only":
-        answer = block
+        answer = f"```json\n{format_weights(json.loads(record['oracle_weights']))}\n```"
     else:
-        derivation = build_derivation(spec, record["id"], weights, allow_held_out)
+        derivation, weights = build_derivation(spec, record["id"], allow_held_out)
         verify_kernel_blocks(record["id"], derivation, weights)
-        answer = f"{derivation}\n\n{block}"
+        answer = f"{derivation}\n\n```json\n{format_weights(weights)}\n```"
     result = score_response(spec, answer)
     if result["reward"] != 1.0:
         raise ValueError(f"{record['id']}: the assistant turn scores {result}, expected reward 1.0")
