@@ -2,14 +2,22 @@
 """Weight-programming tasks: every oracle network solves its task exactly, near-miss and constant networks score
 near chance, malformed answers score zero, and the frozen splits stay disjoint and reproducible."""
 
+import hashlib
 import json
-import sys
 from dataclasses import replace
 
 import numpy as np
 import pytest
 
-from scripts.environments.weight_programming.splits import OOD_AXES, SPLITS, build_split, find_leaks, sample_task
+from scripts.environments.weight_programming.splits import (
+    MANIFEST_PATH,
+    OOD_AXES,
+    SPLITS,
+    build_split,
+    find_leaks,
+    sample_task,
+    write_splits,
+)
 from scripts.environments.weight_programming.tasks import (
     FAMILIES,
     TaskSpec,
@@ -26,8 +34,6 @@ from scripts.environments.weight_programming.tiny_cnn import (
     reward_from_accuracy,
     validate_weights,
 )
-
-pytestmark = pytest.mark.cpu
 
 
 def _answer(weights: dict) -> str:
@@ -185,5 +191,13 @@ def test_find_leaks_reports_a_copied_record():
     assert any("repeats" in leak for leak in find_leaks({"train": train, "test-id": [leaked]}))
 
 
+def test_write_splits_reproduces_the_pinned_hashes(tmp_path):
+    write_splits(tmp_path)
+    pinned = json.loads(MANIFEST_PATH.read_text())
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(f"{split}.jsonl" for split in SPLITS)
+    for split in SPLITS:
+        assert hashlib.sha256((tmp_path / f"{split}.jsonl").read_bytes()).hexdigest() == pinned[split]["sha256"]
+
+
 if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-v"]))
+    raise SystemExit(pytest.main([__file__, "-v"]))

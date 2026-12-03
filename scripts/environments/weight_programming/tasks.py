@@ -409,20 +409,25 @@ def _describe_network(arch: Arch) -> str:
     return "\n".join(steps) + "\n\nAnswer with one JSON object with exactly these keys and shapes:\n" + shapes
 
 
+def build_legend(spec: TaskSpec) -> str:
+    """The sentence of the prompt that says what the symbols of its grids mean."""
+    if spec.arch.in_channels == 3:
+        return "Grids show R, G or B for a lit pixel and '.' for an unlit one."
+    if spec.family == "dark_motif":
+        return "Grids show '#' for a dark pixel (0) and '.' for a light one (1)."
+    return "Grids show '#' for 1 and '.' for 0."
+
+
 def build_prompt(spec: TaskSpec) -> str:
     """The text a model reads: the image format, the network, the task and its visible examples."""
     arch, params = spec.arch, spec.params
     border = arch.kernel - 1
-    if arch.in_channels == 3:
-        pixels = "3 channels (red, green, blue); each lit pixel is 1 in exactly one channel and 0 in the others"
-        legend = "Grids show R, G or B for a lit pixel and '.' for an unlit one."
-    else:
-        pixels = "1 channel, each pixel 0 or 1"
-        legend = (
-            "Grids show '#' for a dark pixel (0) and '.' for a light one (1)."
-            if spec.family == "dark_motif"
-            else "Grids show '#' for 1 and '.' for 0."
-        )
+    pixels = (
+        "3 channels (red, green, blue); each lit pixel is 1 in exactly one channel and 0 in the others"
+        if arch.in_channels == 3
+        else "1 channel, each pixel 0 or 1"
+    )
+    legend = build_legend(spec)
     ring = 1 if spec.family == "dark_motif" else 0
     template = _TEMPLATES[spec.family][spec.template]
     if spec.family == "line":
@@ -473,3 +478,17 @@ def score_response(spec: TaskSpec, text: str, n: int = EVAL_IMAGES, seed: int | 
     images, labels = build_eval_set(spec, n, seed)
     value = accuracy(weights, spec.arch, images, labels)
     return {"reward": reward_from_accuracy(value, spec.arch.classes), "accuracy": value, "error": None}
+
+
+def visible_accuracy(spec: TaskSpec, text: str) -> float | None:
+    """Accuracy of the network written in ``text`` on the ``spec.n_examples`` images its prompt shows (never the
+    hidden set), or ``None`` when the answer does not parse; ``None`` too when the prompt shows no example."""
+    raw = find_weights_json(text)
+    if raw is None or spec.n_examples == 0:
+        return None
+    try:
+        weights = validate_weights(raw, spec.arch)
+    except WeightFormatError:
+        return None
+    images, labels = sample_images(spec, spec.n_examples, np.random.default_rng([spec.visible_seed, 0]))
+    return accuracy(weights, spec.arch, images, labels)
