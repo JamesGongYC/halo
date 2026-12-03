@@ -1,0 +1,60 @@
+# SFT of Qwen3-4B-Instruct-2507 with LoRA on the weight_programming "json-only" rows (2,000 rows, one epoch = 125 steps).
+# Completion-only loss on the assistant turn; the final adapter is saved at the last step (save_strategy: steps).
+# Launch on Modal (uploads the rows to /mnt/halo/data/, trains on one H100, merges the final adapter):
+#   modal run scripts/environments/weight_programming/modal_train.py::run_sft --config <this file> \
+#     --run-name <name> --data <local>/train-json-only.jsonl
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+
+# --- Dataset ---
+dataset:
+- /mnt/halo/data/train-json-only.jsonl
+conversation_field: messages
+assistant_message_template: "<|im_start|>assistant\n"
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 2
+num_train_epochs: 1.0
+bf16: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 6
+seed: 42
+
+# --- Sequence Length & Packing ---
+max_length: 4096
+packing: false
+
+# --- Output ---
+output_dir: checkpoints/sft-weight-programming-qwen3-4b-lora
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 50
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 0
