@@ -1,8 +1,9 @@
 """One command that scores a model on the weight_programming splits: generate its answers (local vLLM, or the Modal
 generator with ``--modal``) or re-read answers already on disk (``--answers``), then report pass@1 by split, axis and
 family, parse failures, and verified best-of-n, which picks per prompt the sample whose network fits the prompt's
-own visible examples best. Run from the repository root:
-    python -m scripts.environments.weight_programming.evaluate --model <id or path> --splits <dir> --out <dir>"""
+own visible examples best. A ``--splits`` directory without the split files is filled with the frozen splits first.
+Run from the repository root:
+    python -m scripts.environments.weight_programming.evaluate --model <id> --splits /tmp/wp-splits --out /tmp/wp-eval"""
 
 import argparse
 import json
@@ -18,6 +19,7 @@ from scripts.environments.weight_programming.generation import (
     read_answer_files,
     write_answer_files,
 )
+from scripts.environments.weight_programming.splits import write_splits
 from scripts.environments.weight_programming.tasks import SYSTEM_PROMPT, TaskSpec, score_response, visible_accuracy
 
 REPORT_NAME = "report.json"
@@ -86,6 +88,14 @@ def format_table(report: dict) -> str:
     return "\n".join(lines)
 
 
+def ensure_splits(splits: Path, names: list[str]) -> None:
+    """Build the frozen splits into ``splits`` unless it already holds a file for every name in ``names``."""
+    if all((splits / f"{name}.jsonl").is_file() for name in names):
+        return
+    print(f"no split files in {splits}: building the frozen splits there")
+    write_splits(splits)
+
+
 def generate_remotely(arguments: dict) -> list[dict]:
     """Run the Modal generator for ``arguments`` (the ``generate_answers`` keywords), which need not have vLLM here."""
     import modal  # noqa: PLC0415
@@ -98,7 +108,9 @@ def generate_remotely(arguments: dict) -> list[dict]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--splits", type=Path, required=True, help="directory written by splits.py")
+    parser.add_argument(
+        "--splits", type=Path, required=True, help="directory of <split>.jsonl; built there when missing"
+    )
     parser.add_argument("--split", default="test-id,test-ood", help="comma-separated split names")
     parser.add_argument("--out", type=Path, required=True, help="directory for the answer files and report.json")
     parser.add_argument("--model", help="hub id or local path to generate with")
@@ -116,6 +128,7 @@ def main() -> None:
         parser.error("give exactly one of --model (generate) and --answers (score files on disk)")
 
     names = args.split.split(",")
+    ensure_splits(args.splits, names)
     records_by_split = load_split_records(args.splits, names, args.limit)
     if args.answers is not None:
         answers_by_split = {name: read_answer_files(args.answers, name) for name in names}

@@ -135,5 +135,27 @@ def test_a_record_without_an_answer_raises(tmp_path):
         evaluate.build_report({"test-id": records}, {"test-id": [{records[0]["id"]: GARBAGE}]})
 
 
+def test_ensure_splits_builds_a_missing_directory_and_keeps_existing_files(tmp_path, monkeypatch):
+    built = []
+
+    def fake_write_splits(out):
+        built.append(out)
+        out.mkdir(parents=True, exist_ok=True)
+        for name in ("test-id", "test-ood"):
+            (out / f"{name}.jsonl").write_text("original\n")
+
+    monkeypatch.setattr(evaluate, "write_splits", fake_write_splits)
+    target = tmp_path / "splits"
+    evaluate.ensure_splits(target, ["test-id", "test-ood"])
+    assert built == [target]
+    (target / "test-id.jsonl").write_text("edited\n")
+    evaluate.ensure_splits(target, ["test-id", "test-ood"])
+    assert built == [target]
+    assert (target / "test-id.jsonl").read_text() == "edited\n"
+    (target / "test-ood.jsonl").unlink()
+    evaluate.ensure_splits(target, ["test-id", "test-ood"])
+    assert built == [target, target]
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
