@@ -33,7 +33,7 @@ TRAIN_COLOR_PAIRS = (("red", "blue"), ("blue", "red"), ("red", "green"), ("green
 VAL_COLOR_PAIRS = (("green", "blue"), ("blue", "green"))
 VAL_THRESHOLDS = (5, 10, 15, 20)
 TRAIN_THRESHOLDS = tuple(n for n in range(1, 21) if n not in VAL_THRESHOLDS)
-VAL_AXES = ("unseen-motif", "unseen-threshold", "unseen-color-pair", "larger-image")
+VAL_AXES = ("unseen-motif", "unseen-threshold", "unseen-color-pair", "larger-image", "count-14", "kernel-4")
 OOD_AXES = ("xor", "dark-motif", "held-out-motif", "kernel-5", "count-16", "paraphrase")
 _MOTIF_POOL = build_motif_pool()
 _NAMED = frozenset(NAMED_MOTIFS.values())
@@ -103,6 +103,11 @@ def _val_task(rng: np.random.Generator, axis: str) -> tuple[str, dict, Arch]:
     if axis == "unseen-color-pair":
         a, b = _pick(rng, VAL_COLOR_PAIRS)
         return "color", {"a": a, "b": b}, _arch("color")
+    # Scale changes between train's and test-ood's (count-16, kernel-5), so selection sees the same transfer.
+    if axis == "count-14":
+        return "count", {"n": int(_pick(rng, VAL_THRESHOLDS))}, _arch("count", size=14)
+    if axis == "kernel-4":
+        return "line", _line(rng, length=int(rng.integers(3, 5))), _arch("line", size=14, kernel=4)
     family, params, arch = _train_task(rng)
     while family == "count":
         family, params, arch = _train_task(rng)

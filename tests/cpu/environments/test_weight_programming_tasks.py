@@ -47,6 +47,15 @@ def test_oracle_solves_every_task_exactly(split):
         assert result["reward"] == 1.0
 
 
+def test_val_scale_axes_sit_between_train_and_test():
+    def scales(split: str, axes: set[str]) -> set[tuple[str, int, int]]:
+        return {(s.family, s.arch.size, s.arch.kernel) for s in _tasks(split, 400, seed=6) if s.axis in axes}
+
+    val = scales("val", {"count-14", "kernel-4"})
+    assert val == {("count", 14, 3), ("line", 14, 4)}
+    assert not val & (scales("train", {"in-distribution"}) | scales("test-ood", set(OOD_AXES)))
+
+
 def test_every_family_is_drawn():
     drawn = {spec.family for split in SPLITS for spec in _tasks(split, 60, seed=1)}
     assert drawn == set(FAMILIES)
