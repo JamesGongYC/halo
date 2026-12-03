@@ -123,6 +123,9 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--max-model-len", type=int, default=16384)
     parser.add_argument("--limit", type=int, default=0, help="score only the first N records of each split")
+    parser.add_argument(
+        "--chat-template", type=Path, help="jinja file replacing the model's chat template; use a fresh --out for it"
+    )
     args = parser.parse_args()
     if (args.answers is None) == (args.model is None):
         parser.error("give exactly one of --model (generate) and --answers (score files on disk)")
@@ -147,6 +150,7 @@ def main() -> None:
             "max_tokens": args.max_tokens,
             "seed": args.seed,
             "max_model_len": args.max_model_len,
+            "chat_template": args.chat_template.read_text() if args.chat_template else None,
         }
         rows = generate_remotely(arguments) if args.modal else generate_answers(**arguments)
         slug = model_slug(args.model)
