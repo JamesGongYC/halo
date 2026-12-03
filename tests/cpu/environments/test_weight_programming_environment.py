@@ -3,7 +3,6 @@
 images by default or the task's own eval images when frozen; the test tool scores only the visible examples."""
 
 import json
-import sys
 
 import numpy as np
 import pytest
@@ -13,8 +12,6 @@ from halo.environments.registry import build_environment
 from scripts.environments.weight_programming.environment import ENVIRONMENT_TYPE, WeightProgrammingEnvironment
 from scripts.environments.weight_programming.splits import sample_task
 from scripts.environments.weight_programming.tasks import build_oracle_weights, build_prompt
-
-pytestmark = pytest.mark.cpu
 
 
 def _task(n_examples: int | None = None):
@@ -93,4 +90,4 @@ def test_unknown_options_are_refused():
 
 
 if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-v"]))
+    raise SystemExit(pytest.main([__file__, "-v"]))
