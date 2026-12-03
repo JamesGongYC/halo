@@ -49,19 +49,21 @@
   },
   "val": {
     "axes": {
-      "larger-image": 80,
-      "unseen-color-pair": 64,
-      "unseen-motif": 86,
-      "unseen-threshold": 70
+      "count-14": 54,
+      "kernel-4": 49,
+      "larger-image": 66,
+      "unseen-color-pair": 42,
+      "unseen-motif": 46,
+      "unseen-threshold": 43
     },
     "families": {
-      "color": 83,
-      "compose": 57,
-      "count": 70,
-      "line": 12,
-      "motif": 78
+      "color": 54,
+      "compose": 30,
+      "count": 97,
+      "line": 60,
+      "motif": 59
     },
     "records": 300,
-    "sha256": "6efb067a5b5818541708e12095ead5af5d02ec513b04e912511e2425cdae3522"
+    "sha256": "6e28c3d659dccb26e2d615c185159e8b7b7935779b7c89585395cc71c0029c4d"
   }
 }
