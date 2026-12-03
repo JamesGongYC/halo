@@ -89,6 +89,24 @@ def test_malformed_answers_score_zero():
         validate_weights({**oracle, "conv_b": [float("nan")] * len(oracle["conv_b"])}, spec.arch)
 
 
+def test_flat_lists_of_the_exact_size_read_row_major():
+    spec = next(s for s in _tasks("train", 50, seed=5) if s.family == "motif")
+    oracle = build_oracle_weights(spec)
+    flat = {name: np.asarray(value).ravel().tolist() for name, value in oracle.items()}
+    nested_result = score_response(spec, _answer(oracle), n=256, seed=9)
+    assert nested_result["reward"] == 1.0
+    assert score_response(spec, _answer(flat), n=256, seed=9) == nested_result
+    column_major = {**flat, "conv_w": np.asarray(oracle["conv_w"]).ravel(order="F").tolist()}
+    assert score_response(spec, _answer(column_major), n=256, seed=9)["reward"] < 1.0
+    conv_w = np.asarray(oracle["conv_w"])
+    for broken in (
+        {**flat, "conv_w": flat["conv_w"][:-1]},
+        {**oracle, "conv_w": conv_w.reshape(conv_w.shape[0], -1).tolist()},
+    ):
+        with pytest.raises(WeightFormatError, match="conv_w has shape"):
+            validate_weights(broken, spec.arch)
+
+
 def test_hostile_answers_score_zero_without_raising():
     spec = _tasks("train", 1, seed=6)[0]
     oracle = build_oracle_weights(spec)
