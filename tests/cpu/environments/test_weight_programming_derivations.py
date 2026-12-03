@@ -2,6 +2,7 @@
 """Weight-programming derivations: each family's SFT row scores reward 1.0 in both modes, a held-out family or op is
 refused, and the bias the text states is the oracle's conv_b."""
 
+import itertools
 import json
 import re
 from dataclasses import replace
@@ -12,7 +13,9 @@ from scripts.environments.weight_programming.derivations import (
     build_derivation,
     build_row,
     format_weights,
+    parse_kernel_blocks,
     select_records,
+    verify_kernel_blocks,
 )
 from scripts.environments.weight_programming.splits import build_split
 from scripts.environments.weight_programming.tasks import SYSTEM_PROMPT, TaskSpec, score_response
@@ -66,6 +69,28 @@ def test_weights_json_is_laid_out_by_nesting(by_family, family):
         assert len(re.findall(r"\[(?=\s*-?\d)", line)) <= 1
         assert not re.search(r"\]\s*,?\s*\[|\[\[|\]\]", line)
     assert max(len(line) - len(line.lstrip()) for line in block.splitlines()) // 2 >= 2
+
+
+@pytest.mark.parametrize("family", ["line", "motif", "count", "color", "compose"])
+def test_kernel_blocks_equal_the_oracle_in_json_order(by_family, family):
+    record = by_family[family]
+    oracle = json.loads(record["oracle_weights"])["conv_w"]
+    text = build_row(record, "derivation")["messages"][2]["content"]
+    blocks = parse_kernel_blocks(text)
+    assert [(o, c) for o, c, _ in blocks] == list(itertools.product(range(len(oracle)), range(len(oracle[0]))))
+    assert all(kernel == oracle[o][c] for o, c, kernel in blocks)
+    assert text.index("conv_w[0][0]:") < text.index("```json")
+    assert len(re.findall(r"^conv_w\[", text.split("```json")[0], re.MULTILINE)) == len(blocks)
+
+
+def test_a_wrong_kernel_block_fails_loudly(by_family):
+    record = by_family["color"]
+    oracle = json.loads(record["oracle_weights"])
+    text = build_derivation(TaskSpec.from_json(record["task"]), record["id"], oracle)
+    verify_kernel_blocks(record["id"], text, oracle)
+    oracle["conv_w"][0][0][1][1] += 1
+    with pytest.raises(ValueError, match="differ from the oracle"):
+        verify_kernel_blocks(record["id"], text, oracle)
 
 
 def test_color_tensor_layout():

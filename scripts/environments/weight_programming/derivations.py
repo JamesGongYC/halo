@@ -6,6 +6,7 @@ Run from the repository root:
 import argparse
 import json
 import random
+import re
 from pathlib import Path
 
 import numpy as np
@@ -29,6 +30,7 @@ _RULES = {
     "diagonal": "cells (i, i) for i = 0 to {last}",
     "antidiagonal": "cells (i, {last}-i) for i = 0 to {last}",
 }
+_KERNEL_BLOCK = re.compile(r"^conv_w\[(\d+)\]\[(\d+)\]:[^\n]*\n((?:\[[^\n]*\]\n?)+)", re.MULTILINE)
 _OP_READOUT = {
     "and": ("hA + hB", "1.5"),
     "or": ("hA + hB", "0.5"),
@@ -43,10 +45,6 @@ def _say(rng: random.Random, *options: str) -> str:
 
 def _cells(mask: np.ndarray) -> str:
     return ", ".join(f"({r}, {c})" for r, c in zip(*np.nonzero(mask), strict=True))
-
-
-def _rows(weights: np.ndarray) -> str:
-    return "\n".join(" ".join(str(int(v)) for v in row) for row in weights)
 
 
 def _positions_line(spec: TaskSpec) -> str:
@@ -85,8 +83,6 @@ def _filter_lines(
         violation = "a '#' cell is off or a '.' cell is lit"
     if primitive["kind"] == "motif" and k > 3:
         lines.append(f"The pattern fills the top-left 3x3 of the {k}x{k} window; the rest of the window is 0.")
-    weights = -2 * mask if dark else 2 * mask
-    lines.append(f"Window weights, row by row:\n{_rows(weights)}")
     count = off if dark else on
     bias = 1 - 2 * count
     lines.append(f"Bias{f' for {name}' if name else ''}: 1 - 2*{count} = {bias}.")
@@ -225,6 +221,39 @@ def format_weights(weights: dict) -> str:
     return "{\n" + body + "\n}"
 
 
+def _kernel_section(spec: TaskSpec, weights: dict) -> str:
+    """Every conv kernel as its own labelled block in the JSON's order, then each other tensor on one line."""
+    arch = spec.arch
+    lines = ["Weights as they appear in the JSON:"]
+    for o, out_kernels in enumerate(weights["conv_w"]):
+        for c, kernel in enumerate(out_kernels):
+            who = f" (pattern {'AB'[o]})" if arch.channels == 2 and arch.in_channels == 1 else ""
+            where = f"input channel {c}" + (f" ({COLORS[c]})" if arch.in_channels == 3 else "")
+            lines.append(f"conv_w[{o}][{c}]: output channel {o}{who}, {where}:")
+            lines += [_format_tensor(row, 0) for row in kernel]
+    for name, value in weights.items():
+        if name == "conv_w":
+            continue
+        if name.endswith("_w"):
+            lines.append(f"{name} rows: " + " then ".join(_format_tensor(row, 0) for row in value))
+        else:
+            lines.append(f"{name}: {_format_tensor(value, 0)}")
+    return "\n".join(lines)
+
+
+def parse_kernel_blocks(text: str) -> list[tuple[int, int, list[list[float]]]]:
+    """The ``(o, c, kernel)`` of every ``conv_w[o][c]`` block of a derivation, in the order written."""
+    return [
+        (int(o), int(c), [json.loads(row) for row in rows.splitlines()]) for o, c, rows in _KERNEL_BLOCK.findall(text)
+    ]
+
+
+def verify_kernel_blocks(record_id: str, text: str, weights: dict) -> None:
+    expected = [(o, c, kernel) for o, kernels in enumerate(weights["conv_w"]) for c, kernel in enumerate(kernels)]
+    if parse_kernel_blocks(text) != expected:
+        raise ValueError(f"{record_id}: the conv_w blocks of the derivation differ from the oracle's kernels")
+
+
 def build_derivation(spec: TaskSpec, row_id: str, weights: dict, allow_held_out: bool = False) -> str:
     """The reasoning that derives ``weights`` for ``spec``, with wording picked from ``row_id``; raises on a
     held-out family or op unless ``allow_held_out``."""
@@ -239,7 +268,7 @@ def build_derivation(spec: TaskSpec, row_id: str, weights: dict, allow_held_out:
         lines = _compose(spec, rng, weights)
     else:
         lines = _single_pattern(spec, rng)
-    return "\n".join(lines)
+    return "\n".join(lines) + "\n\n" + _kernel_section(spec, weights)
 
 
 def build_row(record: dict, mode: str, allow_held_out: bool = False) -> dict:
@@ -250,7 +279,9 @@ def build_row(record: dict, mode: str, allow_held_out: bool = False) -> dict:
     if mode == "json-only":
         answer = block
     else:
-        answer = f"{build_derivation(spec, record['id'], weights, allow_held_out)}\n\n{block}"
+        derivation = build_derivation(spec, record["id"], weights, allow_held_out)
+        verify_kernel_blocks(record["id"], derivation, weights)
+        answer = f"{derivation}\n\n{block}"
     result = score_response(spec, answer)
     if result["reward"] != 1.0:
         raise ValueError(f"{record['id']}: the assistant turn scores {result}, expected reward 1.0")
