@@ -47,10 +47,21 @@ def generate(
     max_tokens: int,
     seed: int,
     max_model_len: int,
+    chat_template: str | None = None,
 ) -> list[dict]:
     """Run ``generate_answers`` on the GPU, committing the volume once the model is cached."""
     return generate_answers(
-        model, records, system_prompt, n, temperature, top_p, max_tokens, seed, max_model_len, volume.commit
+        model,
+        records,
+        system_prompt,
+        n,
+        temperature,
+        top_p,
+        max_tokens,
+        seed,
+        max_model_len,
+        on_model_loaded=volume.commit,
+        chat_template=chat_template,
     )
 
 

@@ -118,6 +118,32 @@ def test_report_from_answer_files_gives_pass_at_1_and_verified_best_of_n(tmp_pat
     assert "test-id" in capsys.readouterr().out
 
 
+def test_generation_reads_the_chat_template_file_and_scores_what_it_returns(tmp_path, monkeypatch):
+    records = build_split("test-id", 2)
+    splits, _ = _write_run(tmp_path, records, [])
+    template = tmp_path / "no-reasoning.jinja"
+    template.write_text("{{ messages[-1].content }}")
+    seen = []
+
+    def fake_generate_answers(**arguments):
+        seen.append(arguments["chat_template"])
+        oracle = _oracle(TaskSpec.from_json(records[0]["task"]))
+        return [
+            {"id": r["id"], "sample": 0, "response": oracle if i == 0 else GARBAGE, "finish_reason": "stop",
+             "completion_tokens": 1}
+            for i, r in enumerate(records)
+        ]  # fmt: skip
+
+    monkeypatch.setattr(evaluate, "generate_answers", fake_generate_answers)
+    out = tmp_path / "out"
+    argv = ["evaluate", "--splits", str(splits), "--split", "test-id", "--model", "org/model", "--n", "1"]
+    for extra, expected in (([], None), (["--chat-template", str(template)], "{{ messages[-1].content }}")):
+        monkeypatch.setattr("sys.argv", [*argv, "--out", str(out / str(len(seen))), *extra])
+        evaluate.main()
+        assert seen[-1] == expected
+    assert json.loads((out / "1" / "report.json").read_text())["test-id"]["pass_at_1"] == pytest.approx(0.5)
+
+
 def test_answer_files_of_two_models_or_a_missing_sample_raise(tmp_path):
     for name in ("a__test-id__s0.jsonl", "b__test-id__s0.jsonl"):
         (tmp_path / name).write_text("")

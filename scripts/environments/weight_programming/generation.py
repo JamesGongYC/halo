@@ -17,8 +17,10 @@ def generate_answers(
     seed: int,
     max_model_len: int,
     on_model_loaded: Callable[[], None] | None = None,
+    chat_template: str | None = None,
 ) -> list[dict]:
-    """Chat every record's prompt ``n`` times; one row per record and sample with its response and finish reason."""
+    """Chat every record's prompt ``n`` times; one row per record and sample with its response and finish reason.
+    ``chat_template`` (jinja text) replaces the tokenizer's own, e.g. to prompt a reasoning model without reasoning."""
     from vllm import LLM, SamplingParams  # noqa: PLC0415
 
     llm = LLM(model=model, max_model_len=max_model_len, seed=seed)
@@ -30,7 +32,7 @@ def generate_answers(
         for record in records
     ]
     rows = []
-    for record, request in zip(records, llm.chat(conversations, sampling), strict=True):
+    for record, request in zip(records, llm.chat(conversations, sampling, chat_template=chat_template), strict=True):
         for sample, completion in enumerate(request.outputs):
             rows.append(
                 {
