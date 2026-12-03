@@ -38,11 +38,10 @@ _LEGEND_ONE = re.compile(r"'#' for[^01]*([01])")
 _UNIT_ROWS = {
     "A and B": ([1.0, 1.0], -1.0, "ReLU(fA + fB - 1)"),
     "A and not B": ([1.0, -1.0], 0.0, "ReLU(fA - fB)"),
-    "B and not A": ([-1.0, 1.0], 0.0, "ReLU(fB - fA)"),
     "A": ([1.0, 0.0], 0.0, "ReLU(fA)"),
     "B": ([0.0, 1.0], 0.0, "ReLU(fB)"),
 }
-_OP_UNITS = {"and": ("A and B",), "or": ("A", "B"), "and_not": ("A and not B",)}
+OP_UNITS = {"and": ("A and B",), "or": ("A", "B"), "and_not": ("A and not B",)}
 _OP_FORMULA = {
     "and": 'The rule is "A and B", one conjunction.',
     "or": 'The rule "A or B" is "A" or "B", two conjunctions that are each one pattern.',
@@ -184,6 +183,27 @@ def _color(spec: TaskSpec, rng: random.Random) -> list[str]:
     ]
 
 
+def _format_number(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else repr(float(value))
+
+
+def _format_tensor(value, depth: int) -> str:
+    if not isinstance(value, list):
+        return _format_number(value)
+    if not value or not isinstance(value[0], list):
+        return "[" + ", ".join(_format_number(v) for v in value) + "]"
+    inner = "  " * (depth + 1)
+    rows = ",\n".join(inner + _format_tensor(v, depth + 1) for v in value)
+    return f"[\n{rows}\n{'  ' * depth}]"
+
+
+def format_weights(weights: dict) -> str:
+    """The weights JSON laid out as a person writes it: each last-axis row on one line, every enclosing list
+    bracketed on its own lines, two spaces per level; integral numbers carry no decimal point."""
+    body = ",\n".join(f'  "{name}": {_format_tensor(value, 1)}' for name, value in weights.items())
+    return "{\n" + body + "\n}"
+
+
 def _compose_weights(conv_w: list, conv_b: list, units: tuple[str, ...], hidden: int) -> dict:
     """Compose weights with one hidden unit per conjunction of ``units`` (names of ``_UNIT_ROWS``), the rest zero."""
     rows = [_UNIT_ROWS[u] for u in units] + [([0.0, 0.0], 0.0, "")] * (hidden - len(units))
@@ -198,7 +218,7 @@ def _compose_weights(conv_w: list, conv_b: list, units: tuple[str, ...], hidden:
 
 
 def _compose(spec: TaskSpec, rng: random.Random, weights: dict) -> list[str]:
-    units = _OP_UNITS[spec.params["op"]]
+    units = OP_UNITS[spec.params["op"]]
     hid, hid_b, out_w = weights["hid_w"], weights["hid_b"], weights["out_w"]
     lines = ["Step 1: one matched filter per pattern, each with its own bias."]
     for name, key in (("A", "a"), ("B", "b")):
@@ -235,32 +255,11 @@ def _compose(spec: TaskSpec, rng: random.Random, weights: dict) -> list[str]:
     return lines
 
 
-def _reject_held_out(spec: TaskSpec) -> None:
+def reject_held_out(spec: TaskSpec) -> None:
     if spec.family in HELD_OUT_FAMILIES or spec.params.get("op") in HELD_OUT_OPS:
         raise ValueError(
             f"family {spec.family!r} / op {spec.params.get('op')!r} is held out of SFT; pass allow_held_out to build it"
         )
-
-
-def _format_number(value: float) -> str:
-    return str(int(value)) if float(value).is_integer() else repr(float(value))
-
-
-def _format_tensor(value, depth: int) -> str:
-    if not isinstance(value, list):
-        return _format_number(value)
-    if not value or not isinstance(value[0], list):
-        return "[" + ", ".join(_format_number(v) for v in value) + "]"
-    inner = "  " * (depth + 1)
-    rows = ",\n".join(inner + _format_tensor(v, depth + 1) for v in value)
-    return f"[\n{rows}\n{'  ' * depth}]"
-
-
-def format_weights(weights: dict) -> str:
-    """The weights JSON laid out as a person writes it: each last-axis row on one line, every enclosing list
-    bracketed on its own lines, two spaces per level; integral numbers carry no decimal point."""
-    body = ",\n".join(f'  "{name}": {_format_tensor(value, 1)}' for name, value in weights.items())
-    return "{\n" + body + "\n}"
 
 
 def _kernel_section(spec: TaskSpec, weights: dict) -> str:
@@ -303,7 +302,7 @@ def build_derived_weights(spec: TaskSpec) -> dict:
     if spec.family == "compose":
         filters = [_legend_kernel(spec.params[key], spec) for key in ("a", "b")]
         conv_w, conv_b = [[f[0].tolist()] for f in filters], [f[1] for f in filters]
-        return _compose_weights(conv_w, conv_b, _OP_UNITS[spec.params["op"]], spec.arch.hidden)
+        return _compose_weights(conv_w, conv_b, OP_UNITS[spec.params["op"]], spec.arch.hidden)
     if spec.family in ("line", "motif", "dark_motif"):
         kernel, bias = _legend_kernel(spec.params, spec)
         return {**weights, "conv_w": kernel[None, None].tolist(), "conv_b": [bias]}
@@ -314,7 +313,7 @@ def build_derivation(spec: TaskSpec, row_id: str, allow_held_out: bool = False) 
     """The reasoning that derives the weights it returns for ``spec``, with wording picked from ``row_id``; raises
     on a held-out family or op unless ``allow_held_out``."""
     if not allow_held_out:
-        _reject_held_out(spec)
+        reject_held_out(spec)
     rng = random.Random(row_id)
     weights = build_derived_weights(spec)
     if spec.family == "count":
@@ -332,6 +331,8 @@ def build_row(record: dict, mode: str, allow_held_out: bool = False) -> dict:
     """One SFT row for a split record; raises if the assistant turn does not score reward 1.0."""
     spec = TaskSpec.from_json(record["task"])
     if mode == "json-only":
+        if not allow_held_out:
+            reject_held_out(spec)
         answer = f"```json\n{format_weights(json.loads(record['oracle_weights']))}\n```"
     else:
         derivation, weights = build_derivation(spec, record["id"], allow_held_out)
@@ -369,17 +370,21 @@ def select_records(records: list[dict], per_family: int | None, limit: int | Non
     return kept[:limit]
 
 
-def reject_overlap(rows: list[dict], splits: Path, split: str) -> int:
-    """Raises if a row's user prompt equals a prompt of another split in ``splits``; returns how many prompts
-    of other splits were compared."""
-    other = set()
-    for name in SPLITS:
-        if name != split and (splits / f"{name}.jsonl").exists():
-            other.update(r["prompt"] for r in _read_split(splits, name))
-    clash = [r["id"] for r in rows if r["messages"][1]["content"] in other]
+def read_other_prompts(splits: Path, split: str) -> set[str]:
+    """The prompts of every split in ``splits`` except ``split``."""
+    return {
+        record["prompt"]
+        for name in SPLITS
+        if name != split and (splits / f"{name}.jsonl").exists()
+        for record in _read_split(splits, name)
+    }
+
+
+def reject_overlap(rows: list[dict], other_prompts: set[str]) -> None:
+    """Raises if a row's user prompt is one of ``other_prompts``."""
+    clash = [r["id"] for r in rows if r["messages"][1]["content"] in other_prompts]
     if clash:
         raise ValueError(f"{len(clash)} prompts also appear in another split, e.g. {clash[:3]}")
-    return len(other)
 
 
 def main() -> None:
@@ -396,13 +401,14 @@ def main() -> None:
 
     records = select_records(_read_split(args.splits, args.split), args.per_family, args.limit, args.seed)
     rows = [build_row(record, args.mode, args.allow_ood) for record in records]
-    compared = reject_overlap(rows, args.splits, args.split)
+    other_prompts = read_other_prompts(args.splits, args.split)
+    reject_overlap(rows, other_prompts)
     args.out.write_text("".join(json.dumps(row) + "\n" for row in rows))
     counts = {}
     for row in rows:
         counts[row["family"]] = counts.get(row["family"], 0) + 1
     mean = sum(len(row["messages"][2]["content"]) for row in rows) / len(rows)
-    print(f"{len(rows)} rows, all reward 1.0; no prompt equals any of {compared} prompts of other splits")
+    print(f"{len(rows)} rows, all reward 1.0; no prompt equals any of {len(other_prompts)} prompts of other splits")
     print(f"rows per family: {dict(sorted(counts.items()))}; mean assistant length {mean:.0f} characters")
 
 

@@ -10,14 +10,14 @@ from dataclasses import replace
 import pytest
 
 from scripts.environments.weight_programming.derivations import (
-    _OP_UNITS,
-    _UNIT_ROWS,
     HELD_OUT_OPS,
+    OP_UNITS,
     build_derivation,
     build_derived_weights,
     build_row,
     format_weights,
     parse_kernel_blocks,
+    reject_overlap,
     select_records,
     verify_kernel_blocks,
 )
@@ -78,7 +78,7 @@ def _compose_spec(op):
     return replace(spec, params={**spec.params, "op": op})
 
 
-@pytest.mark.parametrize("op", sorted(_OP_UNITS))
+@pytest.mark.parametrize("op", sorted(OP_UNITS))
 def test_every_compose_op_scores_on_its_four_cases(op):
     spec = _compose_spec(op)
     weights = validate_weights(build_derived_weights(spec), spec.arch)
@@ -90,7 +90,7 @@ def test_every_compose_op_scores_on_its_four_cases(op):
 
 
 def test_compose_ops_use_the_documented_hidden_rows():
-    assert set(_OP_UNITS) == set(COMPOSE_OPS) - set(HELD_OUT_OPS)
+    assert set(OP_UNITS) == set(COMPOSE_OPS) - set(HELD_OUT_OPS)
     expected = {
         "and": ([[1, 1], [0, 0]], [-1, 0], [1, 0]),
         "or": ([[1, 0], [0, 1]], [0, 0], [1, 1]),
@@ -101,7 +101,6 @@ def test_compose_ops_use_the_documented_hidden_rows():
         weights = build_derived_weights(spec)
         assert (weights["hid_w"], weights["hid_b"], weights["out_w"][1]) == (hid_w, hid_b, out_row), op
         assert weights["out_w"][0] == [0, 0] and weights["out_b"] == [0.5, 0]
-    assert _UNIT_ROWS["B and not A"][0] == [-1, 1]
 
 
 def test_the_derivation_quotes_the_legend_and_never_names_a_held_out_idea(by_family):
@@ -178,10 +177,24 @@ def test_held_out_family_and_op_are_refused(by_family):
         build_derivation(replace(compose, params={**compose.params, "op": "xor"}), "x")
 
 
-def test_select_records_balances_families(by_family):
+def test_select_records_balances_families():
     records = [{"family": f, "id": f"{f}-{i}"} for f in ("a", "b") for i in range(5)]
     picked = select_records(records, per_family=2, limit=None, seed=0)
     assert sorted(r["family"] for r in picked) == ["a", "a", "b", "b"]
+
+
+def test_overlap_with_another_split_is_refused():
+    rows = [{"id": "r1", "messages": [{}, {"content": "p1"}, {}]}]
+    reject_overlap(rows, {"p2"})
+    with pytest.raises(ValueError, match="another split"):
+        reject_overlap(rows, {"p1"})
+
+
+def test_json_only_refuses_a_held_out_family(by_family):
+    record = by_family["motif"]
+    record = {**record, "task": json.dumps({**json.loads(record["task"]), "family": "dark_motif"})}
+    with pytest.raises(ValueError, match="held out"):
+        build_row(record, "json-only")
 
 
 if __name__ == "__main__":
