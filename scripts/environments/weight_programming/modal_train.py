@@ -294,8 +294,10 @@ def grpo(
         cwd=REPO_MOUNT, env=trainer_env, check=True,
     )  # fmt: skip
     server_env = _server_environment()
-    # One download before both processes read the cache, so they do not race on it.
-    subprocess.run([f"{VENV}/bin/hf", "download", model], env=server_env, check=True)
+    # One download before both processes read the cache, so they do not race on it; a model on the volume (an SFT
+    # merge) is read in place.
+    if not os.path.isdir(model):
+        subprocess.run([f"{VENV}/bin/hf", "download", model], env=server_env, check=True)
 
     serve = [
         f"{VENV}/bin/vllm", "serve", model,
