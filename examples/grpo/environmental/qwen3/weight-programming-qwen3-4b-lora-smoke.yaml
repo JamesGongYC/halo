@@ -1,0 +1,73 @@
+# Smoke run of the weight_programming environment on Qwen3-4B-Instruct-2507 with LoRA: 5 steps, no evaluation.
+# Launch on Modal (trainer on GPU 0, vLLM on GPU 1 in one container; the splits are built into /tmp/wp-splits first):
+#   modal run scripts/environments/weight_programming/modal_train.py::run_grpo --config <this file> --run-name <name>
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+attn_implementation: flash_attention_2
+
+# --- Environment ---
+environment_type: weight_programming
+answer_field: task
+environment_kwargs:
+  eval_images: 64
+  test_tool: false
+rewards:
+  - source: environment
+
+# --- Ray Workers ---
+rollout_actor_budget: 16
+
+# --- Rollout Generation ---
+rollout_temperature: 0.7
+rollout_max_tokens: 4096
+
+# --- Dataset ---
+dataset:
+- /tmp/wp-splits/train.jsonl
+max_prompt_length: null
+
+# --- GRPO ---
+num_generations: 8
+loss_type: dapo
+beta: 0.0
+epsilon: 0.2
+epsilon_high: 0.28
+mask_truncated_completions: true
+scale_rewards: batch
+
+# --- Training ---
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 2
+max_steps: 5
+learning_rate: 1.0e-05
+lr_scheduler_type: constant
+warmup_steps: 0
+dataloader_num_workers: 0
+
+# --- Optimization ---
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+# --- Output ---
+output_dir: checkpoints/weight-programming-qwen3-4b-lora-smoke
+save_strategy: steps
+save_steps: 5
+save_total_limit: 1
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+log_completions: true
+num_completions_to_print: 2
+
+# --- PEFT ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.0
+lora_task_type: CAUSAL_LM
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
