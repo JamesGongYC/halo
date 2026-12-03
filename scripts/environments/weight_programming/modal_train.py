@@ -1,6 +1,6 @@
 """Halo training jobs of the weight_programming project on Modal. `run_grpo` is environmental GRPO in one H100:2
 container: the trainer on GPU 0 and a vLLM server (an isolated venv replaying Dockerfile.vllm's release path) on GPU 1.
-`run_sft` is LoRA SFT on one H100 with a merge of the final adapter, on the hopper image alone.
+`run_sft` is LoRA SFT on one H100 on the hopper image alone. Both merge the final LoRA adapter into <run>/merged.
     modal run scripts/environments/weight_programming/modal_train.py::run_grpo --config <yaml> --run-name <name>
     modal run scripts/environments/weight_programming/modal_train.py::run_sft --config <yaml> --run-name <name>"""
 
@@ -240,8 +240,22 @@ def _find_final_adapter(checkpoint_dir: str) -> str:
     if step != state["max_steps"]:
         raise RuntimeError(f"last checkpoint {final} is step {step} of {state['max_steps']}: the run ended short")
     if not (final / "adapter_config.json").is_file():
-        raise RuntimeError(f"{final} holds no adapter_config.json: SFT needs use_peft: true to produce an adapter")
+        raise RuntimeError(f"{final} holds no adapter_config.json: the run needs use_peft: true to produce an adapter")
     return str(final)
+
+
+def _merge_final_adapter(run_dir: str, env: dict[str, str]) -> None:
+    """Merges the run's final adapter, whose base is read from its adapter_config.json, into ``<run_dir>/merged``."""
+    with _committing_volume():
+        adapter_dir = _find_final_adapter(f"{run_dir}/checkpoint")
+        print(f"final adapter {adapter_dir}", flush=True)
+        subprocess.run(
+            [
+                "python", "scripts/after_training/merge_peft_adapters.py",
+                "--adapter_dir", adapter_dir, "--output_dir", f"{run_dir}/merged",
+            ],
+            env=env, cwd=REPO_MOUNT, check=True,
+        )  # fmt: skip
 
 
 @app.function(image=server_image, cpu=1, timeout=600)
@@ -267,6 +281,7 @@ def grpo(
     gpu_memory_utilization: float,
     timeout_minutes: int,
     server_start_timeout_minutes: int,
+    merge: bool,
 ) -> str:
     deadline = time.monotonic() + timeout_minutes * 60
     gpus = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, check=True).stdout.splitlines()
@@ -321,6 +336,8 @@ def grpo(
                     server.wait(timeout=30)
                 except subprocess.TimeoutExpired:
                     server.kill()
+    if merge:
+        _merge_final_adapter(run_dir, trainer_env)
     return run_dir
 
 
@@ -342,17 +359,8 @@ def sft(config: str, run_name: str, overrides: list[str], merge: bool, timeout_m
         code = _run_logged(command, trainer_env, f"{run_dir}/train.log", deadline)
         if code != 0:
             raise RuntimeError(f"sft exited with {code} (see {run_dir}/train.log)")
-        adapter_dir = _find_final_adapter(checkpoint_dir)
-    print(f"final adapter {adapter_dir}", flush=True)
     if merge:
-        with _committing_volume():
-            subprocess.run(
-                [
-                    "python", "scripts/after_training/merge_peft_adapters.py",
-                    "--adapter_dir", adapter_dir, "--output_dir", f"{run_dir}/merged",
-                ],
-                env=trainer_env, cwd=REPO_MOUNT, check=True,
-            )  # fmt: skip
+        _merge_final_adapter(run_dir, trainer_env)
     return run_dir
 
 
@@ -367,8 +375,10 @@ def run_grpo(
     max_model_len: int = 16384,
     gpu_memory_utilization: float = 0.85,
     server_start_timeout_minutes: int = 20,
+    merge: bool = True,
 ):
-    """``overrides`` is one shell-quoted string of ``--key=value`` trainer flags: Modal parses no repeated option."""
+    """``overrides`` is one shell-quoted string of ``--key=value`` trainer flags: Modal parses no repeated option.
+    ``merge`` folds the final LoRA adapter into <run>/merged and raises for a run that trained none."""
     run_dir = grpo.remote(
         config=config,
         run_name=run_name,
@@ -379,6 +389,7 @@ def run_grpo(
         gpu_memory_utilization=gpu_memory_utilization,
         timeout_minutes=timeout_minutes,
         server_start_timeout_minutes=server_start_timeout_minutes,
+        merge=merge,
     )
     print(f"run artifacts on volume halo-runs under {run_dir}")
 
