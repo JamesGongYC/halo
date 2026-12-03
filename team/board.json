@@ -5,6 +5,30 @@
       "owner": "",
       "branch": "work",
       "about": "code more than one model uses; anyone, by PR into work"
+    },
+    "gpt-oss": {
+      "owner": "armorfaye",
+      "branch": "model/gpt-oss",
+      "track": "ft-gpt-oss",
+      "about": "ft-gpt-oss on gpt-oss"
+    },
+    "qwen": {
+      "owner": "userjackshi",
+      "branch": "model/qwen",
+      "track": "ft-hf",
+      "about": "ft-hf on qwen"
+    },
+    "gemma": {
+      "owner": "JamesGongYC",
+      "branch": "model/gemma",
+      "track": "ft-gemma",
+      "about": "ft-gemma on gemma"
+    },
+    "mistral": {
+      "owner": "mathingleft",
+      "branch": "model/mistral",
+      "track": "ft-mistral",
+      "about": "ft-mistral on mistral"
     }
   },
   "pinned": {
