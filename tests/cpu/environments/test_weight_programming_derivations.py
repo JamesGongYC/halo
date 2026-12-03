@@ -1,0 +1,199 @@
+#!/usr/bin/env python
+"""Weight-programming derivations: each family's SFT row scores reward 1.0 in both modes, a held-out family or op is
+refused, the filters built from the prompt's legend equal the oracle's, and a compose op is an OR of conjunctions."""
+
+import itertools
+import json
+import re
+from dataclasses import replace
+
+import pytest
+
+from scripts.environments.weight_programming.derivations import (
+    HELD_OUT_OPS,
+    OP_UNITS,
+    build_derivation,
+    build_derived_weights,
+    build_row,
+    format_weights,
+    parse_kernel_blocks,
+    reject_overlap,
+    select_records,
+    verify_kernel_blocks,
+)
+from scripts.environments.weight_programming.splits import build_split
+from scripts.environments.weight_programming.tasks import (
+    COMPOSE_OPS,
+    SYSTEM_PROMPT,
+    TaskSpec,
+    build_oracle_weights,
+    score_response,
+)
+from scripts.environments.weight_programming.tiny_cnn import validate_weights
+
+_BIAS_LINE = re.compile(r"^Bias[^\n]*= (-?\d+)\.$", re.MULTILINE)
+
+
+@pytest.fixture(scope="module")
+def by_family() -> dict[str, dict]:
+    records = build_split("train", count=60)
+    return {
+        family: next(r for r in records if r["family"] == family)
+        for family in ("line", "motif", "count", "color", "compose")
+    }
+
+
+@pytest.mark.parametrize("family", ["line", "motif", "count", "color", "compose"])
+@pytest.mark.parametrize("mode", ["derivation", "json-only"])
+def test_row_scores_full_reward(by_family, family, mode):
+    record = by_family[family]
+    row = build_row(record, mode)
+    system, user, assistant = row["messages"]
+    assert (system["content"], user["content"]) == (SYSTEM_PROMPT, record["prompt"])
+    assert score_response(TaskSpec.from_json(record["task"]), assistant["content"])["reward"] == 1.0
+    assert assistant["content"].startswith("```json") == (mode == "json-only")
+
+
+@pytest.mark.parametrize("family", ["line", "motif", "compose"])
+def test_stated_bias_is_the_oracle_bias(by_family, family):
+    record = by_family[family]
+    text = build_row(record, "derivation")["messages"][2]["content"]
+    stated = [float(v) for v in _BIAS_LINE.findall(text)]
+    assert stated == json.loads(record["oracle_weights"])["conv_b"]
+
+
+@pytest.mark.parametrize("family", ["line", "motif", "compose"])
+def test_legend_filter_equals_the_oracle_filter(by_family, family):
+    spec = TaskSpec.from_json(by_family[family]["task"])
+    oracle, derived = build_oracle_weights(spec), build_derived_weights(spec)
+    assert derived["conv_w"] == oracle["conv_w"]
+    assert derived["conv_b"] == oracle["conv_b"]
+
+
+def _compose_spec(op):
+    record = next(r for r in build_split("train", count=200) if r["family"] == "compose")
+    spec = TaskSpec.from_json(record["task"])
+    return replace(spec, params={**spec.params, "op": op})
+
+
+@pytest.mark.parametrize("op", sorted(OP_UNITS))
+def test_every_compose_op_scores_on_its_four_cases(op):
+    spec = _compose_spec(op)
+    weights = validate_weights(build_derived_weights(spec), spec.arch)
+    truth = {"and": lambda a, b: a and b, "or": lambda a, b: a or b, "and_not": lambda a, b: a and not b}[op]
+    for fa, fb in itertools.product((0, 1), repeat=2):
+        hidden = (weights["hid_w"] @ [fa, fb] + weights["hid_b"]).clip(min=0)
+        logits = weights["out_w"] @ hidden + weights["out_b"]
+        assert int(logits[1] > logits[0]) == int(truth(fa, fb)), (op, fa, fb)
+
+
+def test_compose_ops_use_the_documented_hidden_rows():
+    assert set(OP_UNITS) == set(COMPOSE_OPS) - set(HELD_OUT_OPS)
+    expected = {
+        "and": ([[1, 1], [0, 0]], [-1, 0], [1, 0]),
+        "or": ([[1, 0], [0, 1]], [0, 0], [1, 1]),
+        "and_not": ([[1, -1], [0, 0]], [0, 0], [1, 0]),
+    }
+    for op, (hid_w, hid_b, out_row) in expected.items():
+        spec = _compose_spec(op)
+        weights = build_derived_weights(spec)
+        assert (weights["hid_w"], weights["hid_b"], weights["out_w"][1]) == (hid_w, hid_b, out_row), op
+        assert weights["out_w"][0] == [0, 0] and weights["out_b"] == [0.5, 0]
+
+
+def test_the_derivation_quotes_the_legend_and_never_names_a_held_out_idea(by_family):
+    for family, record in by_family.items():
+        text = build_row(record, "derivation")["messages"][2]["content"]
+        assert ("Grids show '#' for 1 and '.' for 0." in text) == (family in ("line", "motif", "compose"))
+        assert not re.search(r"xor|exactly one|dark|invert", text, re.IGNORECASE)
+
+
+def _json_block(text: str) -> str:
+    return text.split("```json\n")[1].split("\n```")[0]
+
+
+@pytest.mark.parametrize("family", ["line", "motif", "count", "color", "compose"])
+def test_weights_json_is_laid_out_by_nesting(by_family, family):
+    record = by_family[family]
+    oracle = json.loads(record["oracle_weights"])
+    block = _json_block(build_row(record, "json-only")["messages"][2]["content"])
+    assert json.loads(block) == oracle
+    assert list(json.loads(block)) == list(oracle)
+    assert not re.search(r"-0(?![.\d])|\d\.0(?!\d)", block)
+    for line in block.splitlines():
+        assert len(re.findall(r"\[(?=\s*-?\d)", line)) <= 1
+        assert not re.search(r"\]\s*,?\s*\[|\[\[|\]\]", line)
+    assert max(len(line) - len(line.lstrip()) for line in block.splitlines()) // 2 >= 2
+
+
+@pytest.mark.parametrize("family", ["line", "motif", "count", "color", "compose"])
+def test_kernel_blocks_equal_the_written_weights_in_json_order(by_family, family):
+    record = by_family[family]
+    oracle = build_derived_weights(TaskSpec.from_json(record["task"]))["conv_w"]
+    text = build_row(record, "derivation")["messages"][2]["content"]
+    blocks = parse_kernel_blocks(text)
+    assert [(o, c) for o, c, _ in blocks] == list(itertools.product(range(len(oracle)), range(len(oracle[0]))))
+    assert all(kernel == oracle[o][c] for o, c, kernel in blocks)
+    assert text.index("conv_w[0][0]:") < text.index("```json")
+    assert len(re.findall(r"^conv_w\[", text.split("```json")[0], re.MULTILINE)) == len(blocks)
+
+
+def test_a_wrong_kernel_block_fails_loudly(by_family):
+    record = by_family["color"]
+    text, weights = build_derivation(TaskSpec.from_json(record["task"]), record["id"])
+    verify_kernel_blocks(record["id"], text, weights)
+    weights["conv_w"][0][0][1][1] += 1
+    with pytest.raises(ValueError, match="differ from the weights"):
+        verify_kernel_blocks(record["id"], text, weights)
+
+
+def test_color_tensor_layout():
+    weights = {"conv_w": [[[[1.0, -0.0], [0.5, 2.0]]], [[[0.0, 3.0], [-1.0, 8.5]]]], "conv_b": [0.0, 1.0]}
+    assert format_weights(weights) == (
+        "{\n"
+        '  "conv_w": [\n    [\n      [\n        [1, 0],\n        [0.5, 2]\n      ]\n    ],\n'
+        "    [\n      [\n        [0, 3],\n        [-1, 8.5]\n      ]\n    ]\n  ],\n"
+        '  "conv_b": [0, 1]\n'
+        "}"
+    )
+
+
+def test_text_mentions_the_task_numbers(by_family):
+    record = by_family["count"]
+    spec = TaskSpec.from_json(record["task"])
+    text = build_row(record, "derivation")["messages"][2]["content"]
+    assert f"{spec.params['n']} + 0.5 = {spec.params['n'] + 0.5}" in text
+    assert f"= {spec.arch.conv_positions} positions" in text
+
+
+def test_held_out_family_and_op_are_refused(by_family):
+    motif = TaskSpec.from_json(by_family["motif"]["task"])
+    compose = TaskSpec.from_json(by_family["compose"]["task"])
+    with pytest.raises(ValueError, match="held out"):
+        build_derivation(replace(motif, family="dark_motif"), "x")
+    with pytest.raises(ValueError, match="held out"):
+        build_derivation(replace(compose, params={**compose.params, "op": "xor"}), "x")
+
+
+def test_select_records_balances_families():
+    records = [{"family": f, "id": f"{f}-{i}"} for f in ("a", "b") for i in range(5)]
+    picked = select_records(records, per_family=2, limit=None, seed=0)
+    assert sorted(r["family"] for r in picked) == ["a", "a", "b", "b"]
+
+
+def test_overlap_with_another_split_is_refused():
+    rows = [{"id": "r1", "messages": [{}, {"content": "p1"}, {}]}]
+    reject_overlap(rows, {"p2"})
+    with pytest.raises(ValueError, match="another split"):
+        reject_overlap(rows, {"p1"})
+
+
+def test_json_only_refuses_a_held_out_family(by_family):
+    record = by_family["motif"]
+    record = {**record, "task": json.dumps({**json.loads(record["task"]), "family": "dark_motif"})}
+    with pytest.raises(ValueError, match="held out"):
+        build_row(record, "json-only")
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))
