@@ -1,0 +1,70 @@
+# SFT of gpt-oss-20b with LoRA on the weight_programming "derivation" rows: the qwen3 derivation recipe
+# (examples/sft/qwen3/weight-programming-qwen3-4b-lora-derivation.yaml) moved to gpt-oss, same rows, steps and LR.
+# The multiturn template renders an empty analysis channel and trains the final channel, so the trained model answers
+# without reasoning; generate from the merged checkpoint, whose saved tokenizer carries this template.
+# Launch on Modal (one H100, hopper image, merges the final adapter):
+#   modal run scripts/environments/weight_programming/modal_train.py::run_sft --config <this file> \
+#     --run-name <name> --data <local>/train-derivation.jsonl
+
+# --- Model ---
+model_name_or_path: unsloth/gpt-oss-20b-BF16
+# An adapter run accepts only live frozen sinks; Hopper's image has no FA4, so eager carries them.
+reset_sinks: false
+attn_implementation: eager
+chat_template: jinja-templates/gpt-oss/gpt-oss-multiturn.jinja
+force_chat_template: true
+assistant_message_template: <|start|>assistant<|channel|>final<|message|>
+
+# --- Dataset ---
+dataset:
+- /mnt/halo/data/train-derivation.jsonl
+conversation_field: messages
+
+# --- Parallelism (one GPU) ---
+expert_parallel_size: 1
+
+# --- LoRA (attention + experts; expert projections peel to grouped LoRA, the router stays frozen) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 8
+num_train_epochs: 1.0
+bf16: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true  # a MoE runs reentrant checkpointing
+moe_balancing: none
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 6
+seed: 42
+
+# --- Sequence Length & Packing ---
+max_length: 4096
+packing: false
+
+# --- Output ---
+output_dir: checkpoints/sft-weight-programming-gptoss-20b-lora
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 50
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 0
