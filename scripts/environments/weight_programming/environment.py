@@ -15,7 +15,14 @@ from halo.environments.episodes.messages import Trajectory
 from halo.environments.protocols.native_tool_use import NativeToolUseEnvironment
 from halo.environments.registry import register_environment
 from halo.environments.tools.definitions import NativeTool, NativeToolRegistry, ToolParameter
-from scripts.environments.weight_programming.tasks import EVAL_IMAGES, TaskSpec, sample_images, score_response
+from scripts.environments.weight_programming.tasks import (
+    EVAL_IMAGES,
+    SYSTEM_PROMPT,
+    TEST_TOOL_PROMPT,
+    TaskSpec,
+    sample_images,
+    score_response,
+)
 from scripts.environments.weight_programming.tiny_cnn import (
     WeightFormatError,
     accuracy,
@@ -24,14 +31,6 @@ from scripts.environments.weight_programming.tiny_cnn import (
 )
 
 ENVIRONMENT_TYPE = "weight_programming"
-SYSTEM_PROMPT = (
-    "You program small neural networks by writing their weights by hand. Work out what each weight must be, then "
-    "give the final weights as one JSON object in a ```json block at the end of your answer."
-)
-TEST_TOOL_PROMPT = (
-    " You may call test_weights with a candidate JSON object to see its accuracy on the labeled examples before "
-    "you answer; it does not train anything."
-)
 
 
 def _test_weights(weights: str) -> str:
