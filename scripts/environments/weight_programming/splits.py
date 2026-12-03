@@ -237,19 +237,17 @@ def _file_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", type=Path, required=True, help="directory for <split>.jsonl")
-    parser.add_argument("--write-manifest", action="store_true", help="pin these hashes in splits_manifest.json")
-    args = parser.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
+def write_splits(out: Path, write_manifest: bool = False) -> None:
+    """Build every split, write ``<split>.jsonl`` into ``out`` and pin the hashes in ``splits_manifest.json`` when
+    ``write_manifest``; otherwise raise ``SystemExit`` if the splits leak or a hash differs from the manifest."""
+    out.mkdir(parents=True, exist_ok=True)
     records_by_split = build_all_splits()
     leaks = find_leaks(records_by_split)
     if leaks:
         raise SystemExit("splits leak into each other:\n" + "\n".join(leaks[:50]))
     manifest = {}
     for split, records in records_by_split.items():
-        path = args.out / f"{split}.jsonl"
+        path = out / f"{split}.jsonl"
         path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in records))
         manifest[split] = {
             "records": len(records),
@@ -258,7 +256,7 @@ def main() -> None:
             "families": dict(sorted(Counter(r["family"] for r in records).items())),
         }
         print(f"{split}: {len(records)} records -> {path}")
-    if args.write_manifest:
+    if write_manifest:
         MANIFEST_PATH.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
         print(f"pinned hashes in {MANIFEST_PATH}")
         return
@@ -267,6 +265,14 @@ def main() -> None:
     if drifted:
         raise SystemExit(f"splits {drifted} differ from splits_manifest.json: the generator or numpy changed")
     print("all splits match splits_manifest.json")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", type=Path, required=True, help="directory for <split>.jsonl")
+    parser.add_argument("--write-manifest", action="store_true", help="pin these hashes in splits_manifest.json")
+    args = parser.parse_args()
+    write_splits(args.out, args.write_manifest)
 
 
 if __name__ == "__main__":
