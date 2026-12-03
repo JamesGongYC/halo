@@ -90,7 +90,8 @@ def find_weights_json(text: str) -> dict | None:
 def validate_weights(raw: object, arch: Arch) -> dict[str, np.ndarray]:
     """Float64 tensors of ``arch``'s shapes; raises ``WeightFormatError`` on a missing or extra key, a wrong shape,
     a value that is not a JSON number (strings and booleans included), a non-finite value or one above
-    ``MAX_ABS_WEIGHT`` in magnitude."""
+    ``MAX_ABS_WEIGHT`` in magnitude. A flat list holding exactly a shape's element count is read row-major, the
+    index order the prompt's formulas give, so only nesting is forgiven."""
     expected = arch.shapes()
     if not isinstance(raw, dict):
         raise WeightFormatError("the answer is not a JSON object")
@@ -104,6 +105,8 @@ def validate_weights(raw: object, arch: Arch) -> dict[str, np.ndarray]:
             cells = np.asarray(raw[name], dtype=object)
         except _HOSTILE_INPUT_ERRORS as err:
             raise WeightFormatError(f"{name} is not a nested list of numbers") from err
+        if cells.ndim == 1 and cells.size == math.prod(shape):
+            cells = cells.reshape(shape)
         if cells.shape != shape:
             raise WeightFormatError(f"{name} has shape {list(cells.shape)}, expected {list(shape)}")
         if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in cells.flat):

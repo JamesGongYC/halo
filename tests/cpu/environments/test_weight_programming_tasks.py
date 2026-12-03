@@ -47,6 +47,15 @@ def test_oracle_solves_every_task_exactly(split):
         assert result["reward"] == 1.0
 
 
+def test_val_scale_axes_sit_between_train_and_test():
+    def scales(split: str, axes: set[str]) -> set[tuple[str, int, int]]:
+        return {(s.family, s.arch.size, s.arch.kernel) for s in _tasks(split, 400, seed=6) if s.axis in axes}
+
+    val = scales("val", {"count-14", "kernel-4"})
+    assert val == {("count", 14, 3), ("line", 14, 4)}
+    assert not val & (scales("train", {"in-distribution"}) | scales("test-ood", set(OOD_AXES)))
+
+
 def test_every_family_is_drawn():
     drawn = {spec.family for split in SPLITS for spec in _tasks(split, 60, seed=1)}
     assert drawn == set(FAMILIES)
@@ -87,6 +96,24 @@ def test_malformed_answers_score_zero():
         assert result["reward"] == 0.0 and result["accuracy"] is None and result["error"], broken
     with pytest.raises(WeightFormatError, match="non-finite"):
         validate_weights({**oracle, "conv_b": [float("nan")] * len(oracle["conv_b"])}, spec.arch)
+
+
+def test_flat_lists_of_the_exact_size_read_row_major():
+    spec = next(s for s in _tasks("train", 50, seed=5) if s.family == "motif")
+    oracle = build_oracle_weights(spec)
+    flat = {name: np.asarray(value).ravel().tolist() for name, value in oracle.items()}
+    nested_result = score_response(spec, _answer(oracle), n=256, seed=9)
+    assert nested_result["reward"] == 1.0
+    assert score_response(spec, _answer(flat), n=256, seed=9) == nested_result
+    column_major = {**flat, "conv_w": np.asarray(oracle["conv_w"]).ravel(order="F").tolist()}
+    assert score_response(spec, _answer(column_major), n=256, seed=9)["reward"] < 1.0
+    conv_w = np.asarray(oracle["conv_w"])
+    for broken in (
+        {**flat, "conv_w": flat["conv_w"][:-1]},
+        {**oracle, "conv_w": conv_w.reshape(conv_w.shape[0], -1).tolist()},
+    ):
+        with pytest.raises(WeightFormatError, match="conv_w has shape"):
+            validate_weights(broken, spec.arch)
 
 
 def test_hostile_answers_score_zero_without_raising():

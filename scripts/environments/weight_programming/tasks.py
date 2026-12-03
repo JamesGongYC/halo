@@ -24,6 +24,14 @@ COLORS = ("red", "green", "blue")
 COMPOSE_OPS = ("and", "or", "and_not", "xor")
 EVAL_IMAGES = 512
 MAX_SAMPLING_TRIES = 500
+SYSTEM_PROMPT = (
+    "You program small neural networks by writing their weights by hand. Work out what each weight must be, then "
+    "give the final weights as one JSON object in a ```json block at the end of your answer."
+)
+TEST_TOOL_PROMPT = (
+    " You may call test_weights with a candidate JSON object to see its accuracy on the labeled examples before "
+    "you answer; it does not train anything."
+)
 # 3×3 motifs, rows joined by "|": "#" must be on, "." must be off.
 NAMED_MOTIFS = {
     "plus": ".#.|###|.#.",
