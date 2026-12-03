@@ -3,7 +3,6 @@
 near chance, malformed answers score zero, and the frozen splits stay disjoint and reproducible."""
 
 import json
-import sys
 from dataclasses import replace
 
 import numpy as np
@@ -26,8 +25,6 @@ from scripts.environments.weight_programming.tiny_cnn import (
     reward_from_accuracy,
     validate_weights,
 )
-
-pytestmark = pytest.mark.cpu
 
 
 def _answer(weights: dict) -> str:
@@ -186,4 +183,4 @@ def test_find_leaks_reports_a_copied_record():
 
 
 if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-v"]))
+    raise SystemExit(pytest.main([__file__, "-v"]))
