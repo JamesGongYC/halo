@@ -1,0 +1,74 @@
+# Environmental GRPO of the weight_programming environment from a merged SFT model, with LoRA: 60 steps of 8 prompts x 8 samples.
+# The launcher passes the merged SFT model as --model, which replaces model_name_or_path below and is the served model:
+#   modal run scripts/environments/weight_programming/modal_train.py::run_grpo --config <this file> --run-name <name> \
+#     --model /mnt/halo/runs/<sft run>/merged --timeout-minutes <minutes>
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507  # overridden by the launcher's --model
+attn_implementation: flash_attention_2
+
+# --- Environment ---
+environment_type: weight_programming
+answer_field: task
+environment_kwargs:
+  eval_images: 512
+  test_tool: false
+rewards:
+  - source: environment
+
+# --- Ray Workers ---
+rollout_actor_budget: 64
+
+# --- Rollout Generation ---
+rollout_temperature: 1.0
+rollout_max_tokens: 2048
+
+# --- Dataset ---
+dataset:
+- /tmp/wp-splits/train.jsonl
+max_prompt_length: null
+
+# --- GRPO ---
+num_generations: 8
+loss_type: dapo
+beta: 0.0
+epsilon: 0.2
+epsilon_high: 0.28
+mask_truncated_completions: true
+scale_rewards: batch
+
+# --- Training ---
+per_device_train_batch_size: 16
+gradient_accumulation_steps: 4
+max_steps: 60
+learning_rate: 1.0e-05
+lr_scheduler_type: constant
+warmup_steps: 0
+dataloader_num_workers: 0
+
+# --- Optimization ---
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+# --- Output ---
+output_dir: checkpoints/weight-programming-qwen3-4b-lora-from-sft
+save_strategy: steps
+save_steps: 30
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+log_completions: true
+num_completions_to_print: 2
+
+# --- PEFT ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.0
+lora_task_type: CAUSAL_LM
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
