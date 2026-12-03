@@ -1,7 +1,7 @@
 """Step-by-step derivations of the weights of a weight-programming task, as SFT rows (system, user, assistant)
 that end in the weights JSON. Every row is scored with the environment's own scorer and must reach reward 1.0.
 Run from the repository root:
-    python -m scripts.environments.weight_programming.derivations --splits <dir> --split train --out <file.jsonl>"""
+    python -m scripts.environments.weight_programming.derivations --splits <dir> --out <file.jsonl>"""
 
 import argparse
 import json
@@ -23,7 +23,6 @@ from scripts.environments.weight_programming.tasks import (
 )
 
 MODES = ("derivation", "json-only")
-SFT_SPLITS = ("train", "val")
 HELD_OUT_FAMILIES = ("dark_motif",)
 HELD_OUT_OPS = ("xor",)
 _RULES = {
@@ -390,7 +389,6 @@ def reject_overlap(rows: list[dict], other_prompts: set[str]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--splits", type=Path, required=True, help="directory written by splits.py")
-    parser.add_argument("--split", default="train", choices=SFT_SPLITS)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--mode", default="derivation", choices=MODES)
     parser.add_argument("--limit", type=int, default=None)
@@ -399,9 +397,9 @@ def main() -> None:
     parser.add_argument("--allow-ood", action="store_true", help="derive held-out families too; never used for SFT")
     args = parser.parse_args()
 
-    records = select_records(_read_split(args.splits, args.split), args.per_family, args.limit, args.seed)
+    records = select_records(_read_split(args.splits, "train"), args.per_family, args.limit, args.seed)
     rows = [build_row(record, args.mode, args.allow_ood) for record in records]
-    other_prompts = read_other_prompts(args.splits, args.split)
+    other_prompts = read_other_prompts(args.splits, "train")
     reject_overlap(rows, other_prompts)
     args.out.write_text("".join(json.dumps(row) + "\n" for row in rows))
     counts = {}

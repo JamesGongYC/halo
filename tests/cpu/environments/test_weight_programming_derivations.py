@@ -31,8 +31,6 @@ from scripts.environments.weight_programming.tasks import (
 )
 from scripts.environments.weight_programming.tiny_cnn import validate_weights
 
-pytestmark = pytest.mark.cpu
-
 _BIAS_LINE = re.compile(r"^Bias[^\n]*= (-?\d+)\.$", re.MULTILINE)
 
 
