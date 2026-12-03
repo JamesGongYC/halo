@@ -11,6 +11,7 @@ import pytest
 from scripts.environments.weight_programming.derivations import (
     build_derivation,
     build_row,
+    format_weights,
     select_records,
 )
 from scripts.environments.weight_programming.splits import build_split
@@ -47,6 +48,35 @@ def test_stated_bias_is_the_oracle_bias(by_family, family):
     text = build_row(record, "derivation")["messages"][2]["content"]
     stated = [float(v) for v in _BIAS_LINE.findall(text)]
     assert stated == json.loads(record["oracle_weights"])["conv_b"]
+
+
+def _json_block(text: str) -> str:
+    return text.split("```json\n")[1].split("\n```")[0]
+
+
+@pytest.mark.parametrize("family", ["line", "motif", "count", "color", "compose"])
+def test_weights_json_is_laid_out_by_nesting(by_family, family):
+    record = by_family[family]
+    oracle = json.loads(record["oracle_weights"])
+    block = _json_block(build_row(record, "json-only")["messages"][2]["content"])
+    assert json.loads(block) == oracle
+    assert list(json.loads(block)) == list(oracle)
+    assert not re.search(r"-0(?![.\d])|\d\.0(?!\d)", block)
+    for line in block.splitlines():
+        assert len(re.findall(r"\[(?=\s*-?\d)", line)) <= 1
+        assert not re.search(r"\]\s*,?\s*\[|\[\[|\]\]", line)
+    assert max(len(line) - len(line.lstrip()) for line in block.splitlines()) // 2 >= 2
+
+
+def test_color_tensor_layout():
+    weights = {"conv_w": [[[[1.0, -0.0], [0.5, 2.0]]], [[[0.0, 3.0], [-1.0, 8.5]]]], "conv_b": [0.0, 1.0]}
+    assert format_weights(weights) == (
+        "{\n"
+        '  "conv_w": [\n    [\n      [\n        [1, 0],\n        [0.5, 2]\n      ]\n    ],\n'
+        "    [\n      [\n        [0, 3],\n        [-1, 8.5]\n      ]\n    ]\n  ],\n"
+        '  "conv_b": [0, 1]\n'
+        "}"
+    )
 
 
 def test_text_mentions_the_task_numbers(by_family):

@@ -204,9 +204,24 @@ def _reject_held_out(spec: TaskSpec) -> None:
         )
 
 
+def _format_number(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else repr(float(value))
+
+
+def _format_tensor(value, depth: int) -> str:
+    if not isinstance(value, list):
+        return _format_number(value)
+    if not value or not isinstance(value[0], list):
+        return "[" + ", ".join(_format_number(v) for v in value) + "]"
+    inner = "  " * (depth + 1)
+    rows = ",\n".join(inner + _format_tensor(v, depth + 1) for v in value)
+    return f"[\n{rows}\n{'  ' * depth}]"
+
+
 def format_weights(weights: dict) -> str:
-    """The weights JSON, one tensor per line, numbers exactly as given."""
-    body = ",\n".join(f'  "{name}": {json.dumps(value, separators=(",", ":"))}' for name, value in weights.items())
+    """The weights JSON laid out as a person writes it: each last-axis row on one line, every enclosing list
+    bracketed on its own lines, two spaces per level; integral numbers carry no decimal point."""
+    body = ",\n".join(f'  "{name}": {_format_tensor(value, 1)}' for name, value in weights.items())
     return "{\n" + body + "\n}"
 
 
