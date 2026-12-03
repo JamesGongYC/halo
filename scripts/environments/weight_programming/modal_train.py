@@ -24,6 +24,7 @@ VOLUME_ROOT = "/mnt/halo"
 SPLITS_DIR = "/tmp/wp-splits"
 SERVER_PORT = 8000
 VLLM_PYTHON = f"{VENV}/bin/python"
+NCCL_SO_PATH = f"{VENV}/lib/python3.12/site-packages/nvidia/nccl/lib/libnccl.so.2"
 # Dockerfile.vllm's release-path ENV, for the build-time checks and the server process alone.
 SERVER_ENV = {
     "PYTHONPATH": "/opt/vllm_patches:/opt/nccl_compat",
@@ -32,7 +33,7 @@ SERVER_ENV = {
     "VLLM_USE_V2_MODEL_RUNNER": "1",
     "VLLM_ENFORCE_STRICT_TOOL_CALLING": "0",
     "VLLM_SERVER_DEV_MODE": "1",
-    "VLLM_NCCL_SO_PATH": f"{VENV}/lib/python3.12/site-packages/nvidia/nccl/lib/libnccl.so.2",
+    "VLLM_NCCL_SO_PATH": NCCL_SO_PATH,
 }
 # docker-compose.vllm.yml's no-fabric recipe: both ends of the weight-sync group must agree.
 NCCL_ENV = {"NCCL_DEBUG": "WARN", "NCCL_IB_DISABLE": "1", "NCCL_NET": "Socket", "NCCL_SOCKET_IFNAME": "^docker,veth"}
@@ -105,7 +106,7 @@ def _build_image() -> modal.Image:
         f"NCCL_V=$({VLLM_PYTHON} /tmp/nccl_pin.py /tmp/uv.lock)"
         f" && uv pip install --python {VLLM_PYTHON} nvidia-nccl-cu13==$NCCL_V --no-deps",
         _in_server_env(f"{VLLM_PYTHON} /tmp/nccl_pin.py /tmp/uv.lock --verify"),
-        f"test -f {SERVER_ENV['VLLM_NCCL_SO_PATH']}",
+        f"test -f {NCCL_SO_PATH}",
         f"mkdir -p {shim}"
         f" && touch /opt/nccl_compat/halo/__init__.py /opt/nccl_compat/halo/weight_sync/__init__.py {shim}/__init__.py"
         f" && echo 'from vllm.distributed.device_communicators.pynccl_wrapper import *' > {shim}/nccl_library.py",
