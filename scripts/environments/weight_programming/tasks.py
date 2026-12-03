@@ -478,3 +478,17 @@ def score_response(spec: TaskSpec, text: str, n: int = EVAL_IMAGES, seed: int | 
     images, labels = build_eval_set(spec, n, seed)
     value = accuracy(weights, spec.arch, images, labels)
     return {"reward": reward_from_accuracy(value, spec.arch.classes), "accuracy": value, "error": None}
+
+
+def visible_accuracy(spec: TaskSpec, text: str) -> float | None:
+    """Accuracy of the network written in ``text`` on the ``spec.n_examples`` images its prompt shows (never the
+    hidden set), or ``None`` when the answer does not parse; ``None`` too when the prompt shows no example."""
+    raw = find_weights_json(text)
+    if raw is None or spec.n_examples == 0:
+        return None
+    try:
+        weights = validate_weights(raw, spec.arch)
+    except WeightFormatError:
+        return None
+    images, labels = sample_images(spec, spec.n_examples, np.random.default_rng([spec.visible_seed, 0]))
+    return accuracy(weights, spec.arch, images, labels)

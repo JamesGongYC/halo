@@ -3,7 +3,6 @@
 learns an easy task from enough examples, and the report groups rewards by split axis and family."""
 
 import json
-import sys
 
 import numpy as np
 import pytest
@@ -11,8 +10,6 @@ import pytest
 from scripts.environments.weight_programming.baselines import loss_and_grads, score_sgd, summarize
 from scripts.environments.weight_programming.splits import sample_task
 from scripts.environments.weight_programming.tasks import FAMILIES, build_oracle_weights, sample_images
-
-pytestmark = pytest.mark.cpu
 
 
 def _one_task_per_family() -> dict:
@@ -68,4 +65,4 @@ def test_summary_groups_by_axis_and_family():
 
 
 if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-v"]))
+    raise SystemExit(pytest.main([__file__, "-v"]))
