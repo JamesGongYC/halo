@@ -54,7 +54,8 @@ def test_rows_keep_the_first_correct_samples_and_count_each_skip():
     max_chars = len(_oracle(third)) + 20
     rows, skipped = rejection_rows.build_rejection_rows(records, samples, per_task=1, max_chars=max_chars)
     assert [row["id"] for row in rows] == [f"{first['id']}-s1", f"{second['id']}-s1", f"{third['id']}-s1"]
-    assert skipped == {"unsplit": 1, "wrong": 1, "too_long": 1}
+    # Every sample is classified, so the wrong third sample of the second record counts too.
+    assert skipped == {"unsplit": 1, "wrong": 2, "too_long": 1}
     system, user, assistant = rows[0]["messages"]
     assert user["content"] == first["prompt"] and system["role"] == "system"
     assert assistant == {"role": "assistant", "content": _oracle(first), "thinking": "work it out"}
@@ -65,6 +66,20 @@ def test_rows_keep_the_first_correct_samples_and_count_each_skip():
     rows, _ = rejection_rows.build_rejection_rows(records, samples, per_task=2, max_chars=max_chars)
     assert [row["id"] for row in rows].count(f"{first['id']}-s2") == 1
     assert len(rows) == 5
+
+
+def test_shortest_keeps_the_shortest_correct_samples_whatever_their_order():
+    record = build_split("train", 1)[0]
+    samples = [
+        {record["id"]: _turn("long " * 40, _oracle(record))},
+        {record["id"]: _turn("short", WRONG)},
+        {record["id"]: _turn("mid " * 10, _oracle(record))},
+        {record["id"]: _turn("tiny", _oracle(record))},
+    ]
+    first, _ = rejection_rows.build_rejection_rows([record], samples, per_task=2, max_chars=10**6)
+    shortest, _ = rejection_rows.build_rejection_rows([record], samples, per_task=2, max_chars=10**6, shortest=True)
+    assert [row["id"][-3:] for row in first] == ["-s0", "-s2"]
+    assert [row["id"][-3:] for row in shortest] == ["-s3", "-s2"]
 
 
 def test_a_record_outside_train_is_refused():
