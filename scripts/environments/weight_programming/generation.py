@@ -1,9 +1,14 @@
 """Chat a model over weight_programming prompts with vLLM, and read and write the per-sample answer files that
 ``evaluate`` and ``baselines score`` consume. The generator runs locally or inside the Modal function."""
 
+import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
+
+# Each Modal chunk pays minutes of container start and model load, so a chunk holds enough records to amortize that.
+DEFAULT_CHUNK_SIZE = 200
+CHUNKS_DIR = "chunks"
 
 
 def generate_answers(
@@ -16,7 +21,6 @@ def generate_answers(
     max_tokens: int,
     seed: int,
     max_model_len: int,
-    on_model_loaded: Callable[[], None] | None = None,
     chat_template: str | None = None,
     skip_special_tokens: bool = True,
 ) -> list[dict]:
@@ -26,8 +30,6 @@ def generate_answers(
     from vllm import LLM, SamplingParams  # noqa: PLC0415
 
     llm = LLM(model=model, max_model_len=max_model_len, seed=seed)
-    if on_model_loaded is not None:
-        on_model_loaded()
     sampling = SamplingParams(
         n=n,
         temperature=temperature,
@@ -53,6 +55,69 @@ def generate_answers(
                 }
             )
     return rows
+
+
+def validate_chunk_size(chunk_size: int) -> None:
+    """Raise unless ``chunk_size`` (records per Modal chunk) is at least 1."""
+    if chunk_size < 1:
+        raise ValueError(f"chunk_size must be at least 1, got {chunk_size}")
+
+
+def build_record_chunks(records: list[dict], chunk_size: int) -> list[list[dict]]:
+    """``records`` split in order into consecutive chunks of ``chunk_size`` (the last may be shorter)."""
+    validate_chunk_size(chunk_size)
+    return [records[start : start + chunk_size] for start in range(0, len(records), chunk_size)]
+
+
+def _chunk_path(cache_dir: Path, index: int, shared: dict, chunk: list[dict]) -> Path:
+    """The chunk's cache file; its key hashes the generation settings and the chunk's record ids, so a changed
+    setting or record set never reuses a file."""
+    payload = json.dumps([shared, [record["id"] for record in chunk]], sort_keys=True)
+    return cache_dir / f"chunk-{index:03d}-{hashlib.sha256(payload.encode()).hexdigest()[:12]}.jsonl"
+
+
+def generate_in_chunks(
+    arguments: dict,
+    chunk_size: int,
+    cache_dir: Path,
+    map_chunks: Callable[[list[list[dict]], dict], Iterable[list[dict] | Exception]],
+) -> list[dict]:
+    """``generate_answers`` rows for ``arguments`` (its keywords), joined in chunk order. Each chunk's rows are
+    cached in ``cache_dir`` as they arrive, and only chunks with no cache file go to ``map_chunks(chunks, shared)``
+    (``shared``: ``arguments`` without records), which yields each result, in any order, as rows or an exception.
+    Raises, naming every chunk still missing, so a rerun generates only those."""
+    chunks = build_record_chunks(arguments["records"], chunk_size)
+    shared = {key: value for key, value in arguments.items() if key != "records"}
+    paths = [_chunk_path(cache_dir, index, shared, chunk) for index, chunk in enumerate(chunks)]
+    missing = [index for index, path in enumerate(paths) if not path.exists()]
+    errors = []
+    if missing:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        by_first_id = {chunks[index][0]["id"]: index for index in missing}
+        for result in map_chunks([chunks[index] for index in missing], shared):
+            if isinstance(result, Exception):
+                errors.append(repr(result))
+                continue
+            path = paths[by_first_id[result[0]["id"]]]
+            temp = path.with_suffix(".tmp")
+            temp.write_text("".join(json.dumps(row) + "\n" for row in result))
+            temp.replace(path)
+    absent = [
+        f"chunk {index} (records {chunks[index][0]['id']} .. {chunks[index][-1]['id']})"
+        for index in missing
+        if not paths[index].exists()
+    ]
+    if absent:
+        raise RuntimeError(
+            f"{len(absent)} of {len(chunks)} generation chunks have no rows: {'; '.join(absent)}; errors: {errors}. "
+            f"Finished chunks are cached in {cache_dir}: rerun with the same --out to generate only these."
+        )
+    return [json.loads(line) for path in paths for line in path.read_text().splitlines()]
+
+
+def is_hub_model(model: str, volume_root: str) -> bool:
+    """Whether ``model`` is a hub id to cache first; a path under ``volume_root`` is read in place."""
+    return not model.startswith(f"{volume_root.rstrip('/')}/")
 
 
 def model_slug(model: str) -> str:
