@@ -10,7 +10,11 @@ from pathlib import Path
 
 import numpy as np
 
-from scripts.environments.weight_programming.generation import load_split_records, read_answer_files
+from scripts.environments.weight_programming.answer_breakdown import (
+    format_breakdown,
+    group_rewards,
+    load_answer_rows,
+)
 from scripts.environments.weight_programming.tasks import (
     TaskSpec,
     build_mask,
@@ -88,6 +92,10 @@ def classify_weights(spec: TaskSpec, response: str, stated: np.ndarray | None) -
     return {"weights": follows, "wrong_sign_cells": int(np.sum(signs != oracle))}
 
 
+def is_dark_motif_record(record: dict) -> bool:
+    return record["family"] == "dark_motif"
+
+
 def build_row(record: dict, response: str) -> dict:
     """Classes and reward of one answer to a dark_motif record."""
     spec = TaskSpec.from_json(record["task"])
@@ -109,64 +117,22 @@ def build_row(record: dict, response: str) -> dict:
     }
 
 
-def load_dark_motif_rows(answers: Path, splits: Path, slug: str | None) -> list[dict]:
-    """One row per dark_motif record and sample over every split in ``splits`` that holds such records and has
-    answer files in ``answers``; raises when no split qualifies, and when a record has no answer in a sample."""
-    names = sorted(path.stem for path in splits.glob("*.jsonl"))
-    names = [name for name in names if any(answers.glob(f"*__{name}__s*.jsonl"))]
-    rows = []
-    for split, records in load_split_records(splits, names).items():
-        dark = [record for record in records if record["family"] == "dark_motif"]
-        if not dark:
-            continue
-        for sample, responses in enumerate(read_answer_files(answers, split, slug)):
-            missing = [record["id"] for record in dark if record["id"] not in responses]
-            if missing:
-                raise ValueError(
-                    f"split {split} sample {sample}: no answer for {len(missing)} records, e.g. {missing[:3]}"
-                )
-            rows.extend(
-                {"id": record["id"], "split": split, "sample": sample, **build_row(record, responses[record["id"]])}
-                for record in dark
-            )
-    if not rows:
-        raise ValueError(f"no split in {splits} with dark_motif records has answer files in {answers}")
-    return rows
-
-
-def _group(rows: list[dict], key) -> dict:
-    groups: dict[str, list[float]] = {}
-    for row in rows:
-        groups.setdefault(key(row), []).append(row["reward"])
-    return {
-        name: {
-            "n": len(rewards),
-            "share": round(len(rewards) / len(rows), 4),
-            "reward": round(float(np.mean(rewards)), 4),
-        }
-        for name, rewards in sorted(groups.items(), key=lambda item: -len(item[1]))
-    }
-
-
 def build_report(rows: list[dict]) -> dict:
     """Answer count and mean reward, the breakdown by ``reasoning`` and by (``reasoning``, ``weights``) pair
     (keyed ``reasoning | weights``), and the per-answer rows."""
     return {
         "answers": len(rows),
         "reward": round(float(np.mean([row["reward"] for row in rows])), 4),
-        "by_reasoning": _group(rows, lambda row: row["reasoning"]),
-        "by_pair": _group(rows, lambda row: f"{row['reasoning']} | {row['weights']}"),
+        "by_reasoning": group_rewards(rows, lambda row: row["reasoning"]),
+        "by_pair": group_rewards(rows, lambda row: f"{row['reasoning']} | {row['weights']}"),
         "rows": rows,
     }
 
 
 def format_table(report: dict) -> str:
-    lines = [f"{report['answers']} dark_motif answers, mean reward {report['reward']:.3f}"]
-    for title, key in (("reasoning", "by_reasoning"), ("reasoning | weights", "by_pair")):
-        lines.append(f"\n{title:<42} {'n':>5} {'share':>6} {'reward':>7}")
-        for name, stats in report[key].items():
-            lines.append(f"{name:<42} {stats['n']:>5} {stats['share']:>6.1%} {stats['reward']:>7.3f}")
-    return "\n".join(lines)
+    return format_breakdown(
+        report, "dark_motif answers", (("reasoning", "by_reasoning"), ("reasoning | weights", "by_pair"))
+    )
 
 
 def main() -> None:
@@ -176,7 +142,15 @@ def main() -> None:
     parser.add_argument("--model-slug", help="the model of the answer files when the directory holds several")
     parser.add_argument("--out", type=Path, help="write the full report with per-answer rows to this JSON file")
     args = parser.parse_args()
-    report = build_report(load_dark_motif_rows(args.answers, args.splits, args.model_slug))
+    rows = load_answer_rows(
+        args.answers,
+        args.splits,
+        args.model_slug,
+        is_dark_motif_record,
+        build_row,
+        "dark_motif",
+    )
+    report = build_report(rows)
     if args.out is not None:
         args.out.write_text(json.dumps(report, indent=2) + "\n")
     print(format_table(report))

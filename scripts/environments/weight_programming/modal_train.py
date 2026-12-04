@@ -1,6 +1,7 @@
 """Halo training jobs of the weight_programming project on Modal. `run_grpo` is environmental GRPO in one H100:2
 container: the trainer on GPU 0 and a vLLM server (an isolated venv replaying Dockerfile.vllm's release path) on GPU 1.
-`run_sft` is LoRA SFT on one H100 on the hopper image alone. Both merge the final LoRA adapter into <run>/merged.
+`run_sft` is LoRA SFT on one H100 on the hopper image, or with `--gpu B200` on one B200 on the blackwell image, whose
+FA4 carries gpt-oss's live sinks without eager's full score matrix. Both merge the final LoRA adapter into <run>/merged.
     modal run scripts/environments/weight_programming/modal_train.py::run_grpo --config <yaml> --run-name <name>
     modal run scripts/environments/weight_programming/modal_train.py::run_sft --config <yaml> --run-name <name>"""
 
@@ -18,6 +19,7 @@ from pathlib import Path
 import modal
 
 TRAINER_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
+BLACKWELL_TRAINER_IMAGE = "public.ecr.aws/whitecircle/halo:blackwell-1.3.0"
 VENV = "/opt/vllm-env"
 REPO_MOUNT = "/repo"
 VOLUME_ROOT = "/mnt/halo"
@@ -59,8 +61,8 @@ def _in_server_env(command: str) -> str:
     return f"env -i HOME=/root TMPDIR=/tmp {assignments} {command}"
 
 
-def _build_trainer_base() -> modal.Image:
-    return modal.Image.from_registry(TRAINER_IMAGE).entrypoint([])
+def _build_trainer_base(tag: str = TRAINER_IMAGE) -> modal.Image:
+    return modal.Image.from_registry(tag).entrypoint([])
 
 
 def _build_image() -> modal.Image:
@@ -132,6 +134,7 @@ volume = modal.Volume.from_name("halo-runs", version=2, create_if_missing=True)
 server_image = _build_image() if modal.is_local() else None
 grpo_image = _build_repo_mount(server_image) if modal.is_local() else None
 trainer_image = _build_repo_mount(_build_trainer_base()) if modal.is_local() else None
+blackwell_trainer_image = _build_repo_mount(_build_trainer_base(BLACKWELL_TRAINER_IMAGE)) if modal.is_local() else None
 
 
 def _server_environment() -> dict[str, str]:
@@ -344,13 +347,7 @@ def grpo(
     return run_dir
 
 
-@app.function(
-    image=trainer_image,
-    gpu="H100",
-    timeout=24 * 3600,
-    volumes={VOLUME_ROOT: volume},
-)
-def sft(config: str, run_name: str, overrides: list[str], merge: bool, timeout_minutes: int) -> str:
+def _run_sft(config: str, run_name: str, overrides: list[str], merge: bool, timeout_minutes: int) -> str:
     deadline = time.monotonic() + timeout_minutes * 60
     run_dir, trainer_env = _prepare_run(run_name)
     checkpoint_dir = f"{run_dir}/checkpoint"
@@ -365,6 +362,16 @@ def sft(config: str, run_name: str, overrides: list[str], merge: bool, timeout_m
     if merge:
         _merge_final_adapter(run_dir, trainer_env)
     return run_dir
+
+
+# One function per GPU type: Modal fixes a function's image and GPU when it is declared.
+sft = app.function(image=trainer_image, gpu="H100", timeout=24 * 3600, volumes={VOLUME_ROOT: volume}, name="sft")(
+    _run_sft
+)
+sft_b200 = app.function(
+    image=blackwell_trainer_image, gpu="B200", timeout=24 * 3600, volumes={VOLUME_ROOT: volume}, name="sft_b200"
+)(_run_sft)
+SFT_FUNCTIONS = {"H100": sft, "B200": sft_b200}
 
 
 @app.local_entrypoint()
@@ -405,13 +412,16 @@ def run_sft(
     overrides: str = "",
     merge: bool = True,
     timeout_minutes: int = 180,
+    gpu: str = "H100",
 ):
     """``data`` is a local JSONL uploaded to the volume under /data/<file name> before the run; ``overrides`` is one
-    shell-quoted string of ``--key=value`` trainer flags."""
+    shell-quoted string of ``--key=value`` trainer flags; ``gpu`` is one of ``SFT_FUNCTIONS``."""
+    if gpu not in SFT_FUNCTIONS:
+        raise ValueError(f"--gpu must be one of {sorted(SFT_FUNCTIONS)}, got {gpu!r}")
     if data:
         with volume.batch_upload(force=True) as batch:
             batch.put_file(data, f"/data/{Path(data).name}")
-    run_dir = sft.remote(
+    run_dir = SFT_FUNCTIONS[gpu].remote(
         config=config,
         run_name=run_name,
         overrides=shlex.split(overrides),
