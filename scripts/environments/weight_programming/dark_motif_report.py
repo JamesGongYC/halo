@@ -19,11 +19,9 @@ from scripts.environments.weight_programming.tasks import (
     TaskSpec,
     build_mask,
     build_oracle_weights,
-    find_weights_json,
     score_response,
-    validate_weights,
 )
-from scripts.environments.weight_programming.tiny_cnn import WeightFormatError
+from scripts.environments.weight_programming.tiny_cnn import WeightFormatError, find_weights_json, validate_weights
 
 POSITIVE = r"\+?\d+(?:\.\d+)?"
 CELL_LIST = r"((?:\(\d+, \d+\)(?:, )?)*)"

@@ -8,9 +8,14 @@ Each (split, sample) lands in ``<out>/<model-slug>__<split>__s<k>.jsonl``; score
 from pathlib import Path
 
 import modal
+from huggingface_hub import snapshot_download
 
 from scripts.environments.weight_programming.generation import (
+    CHUNKS_DIR,
+    DEFAULT_CHUNK_SIZE,
     generate_answers,
+    generate_in_chunks,
+    is_hub_model,
     load_split_records,
     model_slug,
     write_answer_files,
@@ -36,10 +41,25 @@ image = (
 )
 
 
-@app.function(image=image, gpu="H100", timeout=7200, volumes={VOLUME_PATH: volume})
+# The chunks only read the model cache that ``download_model`` filled, so parallel containers never write to it.
+generate_image = image.env({"HF_HUB_OFFLINE": "1"})
+
+
+@app.function(image=image, timeout=3600, volumes={VOLUME_PATH: volume})
+def download_model(model: str) -> None:
+    """Cache the hub model ``model`` in the volume's HF_HOME and commit it for the chunks that start afterwards."""
+    snapshot_download(
+        model,
+        allow_patterns=["*.json", "*.safetensors", "*.txt", "*.jinja", "*.model", "*.tiktoken"],
+        ignore_patterns=["original/*", "metal/*"],
+    )
+    volume.commit()
+
+
+@app.function(image=generate_image, gpu="H100", timeout=7200, volumes={VOLUME_PATH: volume})
 def generate(
-    model: str,
     records: list[dict],
+    model: str,
     system_prompt: str,
     n: int,
     temperature: float,
@@ -50,7 +70,7 @@ def generate(
     chat_template: str | None = None,
     skip_special_tokens: bool = True,
 ) -> list[dict]:
-    """Run ``generate_answers`` on the GPU, committing the volume once the model is cached."""
+    """Run ``generate_answers`` on one chunk of records on the GPU."""
     return generate_answers(
         model,
         records,
@@ -61,10 +81,21 @@ def generate(
         max_tokens,
         seed,
         max_model_len,
-        on_model_loaded=volume.commit,
         chat_template=chat_template,
         skip_special_tokens=skip_special_tokens,
     )
+
+
+def generate_chunked(arguments: dict, chunk_size: int, cache_dir: Path) -> list[dict]:
+    """``generate_in_chunks`` with ``generate`` chunks mapped in parallel after one model download. Call inside a
+    Modal app run."""
+
+    def map_chunks(chunks: list[list[dict]], shared: dict):
+        if is_hub_model(shared["model"], VOLUME_PATH):
+            download_model.remote(shared["model"])
+        return generate.map(chunks, kwargs=shared, order_outputs=False, return_exceptions=True)
+
+    return generate_in_chunks(arguments, chunk_size, cache_dir, map_chunks)
 
 
 @app.local_entrypoint()
@@ -80,18 +111,21 @@ def main(
     seed: int = 0,
     max_model_len: int = 16384,
     limit: int = 0,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
 ) -> None:
     by_split = load_split_records(Path(splits), split.split(","), limit)
-    # One call for every split, so the model loads once.
-    rows = generate.remote(
-        model,
-        [{"id": record["id"], "prompt": record["prompt"]} for records in by_split.values() for record in records],
-        SYSTEM_PROMPT,
-        n,
-        temperature,
-        top_p,
-        max_tokens,
-        seed,
-        max_model_len,
-    )
+    arguments = {
+        "model": model,
+        "records": [
+            {"id": record["id"], "prompt": record["prompt"]} for records in by_split.values() for record in records
+        ],
+        "system_prompt": SYSTEM_PROMPT,
+        "n": n,
+        "temperature": temperature,
+        "top_p": top_p,
+        "max_tokens": max_tokens,
+        "seed": seed,
+        "max_model_len": max_model_len,
+    }
+    rows = generate_chunked(arguments, chunk_size, Path(out) / CHUNKS_DIR)
     write_answer_files(Path(out), model_slug(model), by_split, rows, n)

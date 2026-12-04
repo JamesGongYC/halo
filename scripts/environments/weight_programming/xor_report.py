@@ -18,11 +18,9 @@ from scripts.environments.weight_programming.answer_breakdown import (
 from scripts.environments.weight_programming.tasks import (
     TaskSpec,
     build_oracle_weights,
-    find_weights_json,
     score_response,
-    validate_weights,
 )
-from scripts.environments.weight_programming.tiny_cnn import WeightFormatError
+from scripts.environments.weight_programming.tiny_cnn import WeightFormatError, find_weights_json, validate_weights
 
 # Class of the readout on (fA, fB) = (0, 0), (0, 1), (1, 0), (1, 1).
 OP_NAMES = {
