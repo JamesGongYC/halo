@@ -198,7 +198,7 @@ limitations: >-     # free form: where it does not help, what it costs, what you
   them reach the 16,384-token limit (123 to 176 of 1,800 on test-ood), where they score nothing. Verified best-of-3
   on test-id is flat (0.851 to 0.849): the gain there comes from fewer bad samples, not better best ones. General
   ability (GSM8K, MMLU) was not measured for this model. The same rows do not transfer: Qwen3-4B trained on them
-  scores 0.279 on test-ood. Only one base model was tested.
+  scores 0.279 on test-ood. Only one base model was trained.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

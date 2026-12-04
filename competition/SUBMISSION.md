@@ -81,7 +81,7 @@ Xor and the compose family barely move: xor from 0.345 to 0.380, compose from 0.
 base model rarely solves compose tasks and few correct ones reach the rows. Answers get longer, and more reach the
 16,384-token limit, where they score nothing: 123 to 176 of 1,800 on test-ood. Verified best-of-3 on test-id is flat,
 0.851 to 0.849. General ability was not measured for this model. The same rows do not transfer: Qwen3-4B trained on
-them scores 0.279 on test-ood. Only one base model was tested.
+them scores 0.279 on test-ood. Only one base model was trained.
 
 ## Acknowledgment
 
