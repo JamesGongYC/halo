@@ -21,6 +21,7 @@ The bot token is read from $DISCORD_BOT_TOKEN or ~/.config/halo-board/discord.en
   python3 team/discord_bridge.py                      # poll forever (every 60 s)
   python3 team/discord_bridge.py --channels 123,456   # only these channel IDs
 """
+# ruff: noqa: T201  -- stdout is the bridge's output: a watching session gets one event per printed line.
 
 import argparse
 import json
@@ -54,7 +55,7 @@ def token():
             if line.startswith("DISCORD_BOT_TOKEN="):
                 t = line.split("=", 1)[1].strip().strip('"')
     if not t:
-        sys.exit("discord_bridge: no token. Put DISCORD_BOT_TOKEN=... in {} (chmod 600).".format(env))
+        sys.exit(f"discord_bridge: no token. Put DISCORD_BOT_TOKEN=... in {env} (chmod 600).")
     return t
 
 
@@ -90,7 +91,7 @@ def board_cfg():
 
 def gh_comment(repo, num, body):
     subprocess.run(
-        ["gh", "api", "repos/{}/issues/{}/comments".format(repo, num), "-X", "POST", "--input", "-"],
+        ["gh", "api", f"repos/{repo}/issues/{num}/comments", "-X", "POST", "--input", "-"],
         input=json.dumps({"body": body}),
         capture_output=True,
         text=True,
@@ -164,7 +165,7 @@ def poll(tok, only, st, cfg, quiet_first):
                     author,
                     m["timestamp"][:16].replace("T", " ") + " UTC",
                     link,
-                    "\n".join("> " + l for l in text.splitlines()),
+                    "\n".join("> " + line for line in text.splitlines()),
                 )
                 try:
                     if pinned.get("discord"):
@@ -209,11 +210,11 @@ def main():
                 sys.exit(
                     "discord_bridge: token rejected (401). Reset it in the Developer Portal and update discord.env."
                 )
-            print("discord error {}; retrying".format(e.code), flush=True)
+            print(f"discord error {e.code}; retrying", flush=True)
         except Exception as e:
-            print("bridge error: {}; retrying".format(str(e)[:200]), flush=True)
+            print(f"bridge error: {str(e)[:200]}; retrying", flush=True)
         if first:
-            print("bridge up — polling every {}s".format(a.interval), flush=True)
+            print(f"bridge up — polling every {a.interval}s", flush=True)
             first = False
         if a.once:
             return
