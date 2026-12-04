@@ -1,0 +1,96 @@
+#!/usr/bin/env python
+"""Weight-programming rejection rows: a served gpt-oss turn splits into analysis and final, only train answers whose
+final scores 1.0 become rows, and the command writes them from answer files on disk."""
+
+import json
+
+import pytest
+
+from scripts.environments.weight_programming import rejection_rows
+from scripts.environments.weight_programming.generation import write_answer_files
+from scripts.environments.weight_programming.splits import build_split
+from scripts.environments.weight_programming.tasks import TaskSpec, build_oracle_weights, score_response
+
+WRONG = '```json\n{"conv_w": [[1]]}\n```'
+
+
+def _turn(analysis: str, final: str, stop: str = "<|return|>") -> str:
+    return f"<|channel|>analysis<|message|>{analysis}<|end|><|start|>assistant<|channel|>final<|message|>{final}{stop}"
+
+
+def _oracle(record: dict) -> str:
+    return "```json\n" + json.dumps(build_oracle_weights(TaskSpec.from_json(record["task"]))) + "\n```"
+
+
+@pytest.mark.parametrize("stop", ["<|return|>", ""])
+def test_a_served_turn_splits_into_analysis_and_final(stop):
+    assert rejection_rows.split_harmony_turn(_turn(" Think. ", " Answer. ", stop)) == ("Think.", "Answer.")
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        "Answer with no channels.",
+        "<|channel|>final<|message|>Answer.<|return|>",
+        _turn("a", "b").replace("<|end|>", "", 1),
+        "<|channel|>analysis<|message|>a<|end|>" + _turn("b", "c"),
+        "analysisThink.assistantfinalAnswer.",
+    ],
+)
+def test_anything_but_one_analysis_then_one_final_does_not_split(response):
+    assert rejection_rows.split_harmony_turn(response) is None
+
+
+def test_rows_keep_the_first_correct_samples_and_count_each_skip():
+    records = build_split("train", 3)
+    first, second, third = records
+    samples = [
+        {first["id"]: _turn("guess", WRONG), second["id"]: "no channels", third["id"]: _turn("x" * 50, _oracle(third))},
+        {first["id"]: _turn("work it out", _oracle(first)), second["id"]: _turn("ok", _oracle(second)),
+         third["id"]: _turn("short", _oracle(third))},
+        {first["id"]: _turn("again", _oracle(first)), second["id"]: _turn("ok", WRONG),
+         third["id"]: _turn("short", _oracle(third))},
+    ]  # fmt: skip
+    max_chars = len(_oracle(third)) + 20
+    rows, skipped = rejection_rows.build_rejection_rows(records, samples, per_task=1, max_chars=max_chars)
+    assert [row["id"] for row in rows] == [f"{first['id']}-s1", f"{second['id']}-s1", f"{third['id']}-s1"]
+    assert skipped == {"unsplit": 1, "wrong": 1, "too_long": 1}
+    system, user, assistant = rows[0]["messages"]
+    assert user["content"] == first["prompt"] and system["role"] == "system"
+    assert assistant == {"role": "assistant", "content": _oracle(first), "thinking": "work it out"}
+    for row in rows:
+        spec = TaskSpec.from_json(next(r for r in records if row["id"].startswith(r["id"]))["task"])
+        assert score_response(spec, row["messages"][2]["content"])["reward"] == 1.0
+
+    rows, _ = rejection_rows.build_rejection_rows(records, samples, per_task=2, max_chars=max_chars)
+    assert [row["id"] for row in rows].count(f"{first['id']}-s2") == 1
+    assert len(rows) == 5
+
+
+def test_a_record_outside_train_is_refused():
+    record = build_split("test-id", 1)[0]
+    with pytest.raises(ValueError, match="train only"):
+        rejection_rows.build_rejection_rows([record], [{record["id"]: _turn("a", _oracle(record))}], 1, 10**6)
+
+
+def test_the_command_writes_rows_from_answer_files(tmp_path, monkeypatch, capsys):
+    records = build_split("train", 2)
+    splits, answers, out = tmp_path / "splits", tmp_path / "answers", tmp_path / "rows" / "rows.jsonl"
+    splits.mkdir()
+    (splits / "train.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    rows = [
+        {"id": r["id"], "sample": 0, "response": _turn("why", _oracle(r) if i == 0 else WRONG),
+         "finish_reason": "stop", "completion_tokens": 1}
+        for i, r in enumerate(records)
+    ]  # fmt: skip
+    write_answer_files(answers, "org-model", {"train": records}, rows, 1)
+    argv = ["rejection_rows", "--answers", str(answers), "--splits", str(splits), "--out", str(out)]
+    monkeypatch.setattr("sys.argv", argv)
+    rejection_rows.main()
+    written = [json.loads(line) for line in out.read_text().splitlines()]
+    assert [row["id"] for row in written] == [f"{records[0]['id']}-s0"]
+    assert "1 rows from 1 of 2 train tasks" in capsys.readouterr().out
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

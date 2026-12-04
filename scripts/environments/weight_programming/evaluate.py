@@ -126,6 +126,11 @@ def main() -> None:
     parser.add_argument(
         "--chat-template", type=Path, help="jinja file replacing the model's chat template; use a fresh --out for it"
     )
+    parser.add_argument(
+        "--keep-special-tokens",
+        action="store_true",
+        help="keep special tokens (gpt-oss's channel markers) in the answer files, as rejection_rows needs",
+    )
     args = parser.parse_args()
     if (args.answers is None) == (args.model is None):
         parser.error("give exactly one of --model (generate) and --answers (score files on disk)")
@@ -151,6 +156,7 @@ def main() -> None:
             "seed": args.seed,
             "max_model_len": args.max_model_len,
             "chat_template": args.chat_template.read_text() if args.chat_template else None,
+            "skip_special_tokens": not args.keep_special_tokens,
         }
         rows = generate_remotely(arguments) if args.modal else generate_answers(**arguments)
         slug = model_slug(args.model)
