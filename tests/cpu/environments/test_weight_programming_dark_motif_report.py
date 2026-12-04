@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from scripts.environments.weight_programming import dark_motif_report
+from scripts.environments.weight_programming.answer_breakdown import load_answer_rows
 from scripts.environments.weight_programming.generation import write_answer_files
 from scripts.environments.weight_programming.tasks import TaskSpec, build_oracle_weights
 from scripts.environments.weight_programming.tiny_cnn import Arch
@@ -176,14 +177,25 @@ def test_report_over_answer_files_counts_each_pair(tmp_path, monkeypatch, capsys
     assert "right | follows_reasoning" in capsys.readouterr().out
 
 
+def load_dark_rows(answers, splits, slug):
+    return load_answer_rows(
+        answers,
+        splits,
+        slug,
+        dark_motif_report.is_dark_motif_record,
+        dark_motif_report.build_row,
+        "dark_motif",
+    )
+
+
 def test_answer_files_of_two_models_raise_without_a_slug_and_read_with_one(tmp_path):
     splits = _write_splits(tmp_path)
     answers = tmp_path / "answers"
     _write_answers(answers, "a", [_v4("4 must-be-1", DOTS, HASHES, _json_block())])
     _write_answers(answers, "b", ["no answer"])
     with pytest.raises(ValueError, match="several models"):
-        dark_motif_report.load_dark_motif_rows(answers, splits, None)
-    rows = dark_motif_report.load_dark_motif_rows(answers, splits, "b")
+        load_dark_rows(answers, splits, None)
+    rows = load_dark_rows(answers, splits, "b")
     assert [row["reasoning"] for row in rows] == ["no_reasoning"]
 
 
@@ -191,7 +203,7 @@ def test_a_directory_without_answers_for_a_dark_motif_split_raises(tmp_path):
     splits = _write_splits(tmp_path)
     (tmp_path / "answers").mkdir()
     with pytest.raises(ValueError, match="dark_motif"):
-        dark_motif_report.load_dark_motif_rows(tmp_path / "answers", splits, None)
+        load_dark_rows(tmp_path / "answers", splits, None)
 
 
 if __name__ == "__main__":
