@@ -11,14 +11,18 @@ import pytest
 
 from scripts.environments.weight_programming.derivations import (
     COMPOSE_STEPS,
+    FILTER_STEPS,
     HELD_OUT_OPS,
     OP_UNITS,
+    SYMBOL_FAMILIES,
+    SYMBOL_PAIRS,
     build_derivation,
     build_derived_weights,
     build_row,
     build_swapped_records,
     format_weights,
     parse_kernel_blocks,
+    pick_symbols,
     reject_overlap,
     select_records,
     swap_and_not,
@@ -29,9 +33,11 @@ from scripts.environments.weight_programming.tasks import (
     COMPOSE_OPS,
     OP_TEXT,
     SYSTEM_PROMPT,
+    Symbols,
     TaskSpec,
     build_eval_set,
     build_oracle_weights,
+    build_prompt,
     compose_op_value,
     label_image,
     score_response,
@@ -39,6 +45,11 @@ from scripts.environments.weight_programming.tasks import (
 from scripts.environments.weight_programming.tiny_cnn import validate_weights
 
 _BIAS_LINE = re.compile(r"^Bias[^\n]*= (-?\d+)\.$", re.MULTILINE)
+_ROW_LINE = re.compile(
+    r'^Row (\d+) of (?:the pattern|pattern ([AB])) is "([^"]*)": [^\n]*?cells must be ([^\n]*?) and the kernel row is (\[[^\n]*\])\.$',
+    re.MULTILINE,
+)
+_BINDING = re.compile(r"'(.)' (?:=|for) (?:a dark pixel \()?([01])")
 
 
 @pytest.fixture(scope="module")
@@ -321,6 +332,169 @@ def test_the_swap_draw_is_per_id_stable_and_touches_only_and_not_records():
 def test_swapping_with_the_named_style_is_refused():
     with pytest.raises(ValueError, match="truth-table"):
         build_swapped_records(_train_records(), 0.5, "named")
+
+
+def _bindings(text: str) -> dict[str, str]:
+    return dict(_BINDING.findall(text))
+
+
+@pytest.fixture(scope="module")
+def train_records() -> list[dict]:
+    return build_split("train", count=150)
+
+
+@pytest.mark.parametrize("family", SYMBOL_FAMILIES)
+@pytest.mark.parametrize("symbols", [Symbols("*", "_"), Symbols("1", "0", off_first=True), Symbols("X", ".")])
+def test_an_augmented_row_redraws_the_prompt_and_keeps_the_weights(by_family, family, symbols):
+    record = by_family[family]
+    plain = build_row(record, "derivation")["messages"]
+    row = build_row(record, "derivation", symbols=symbols)["messages"]
+    spec = TaskSpec.from_json(record["task"])
+    assert row[1]["content"] == build_prompt(spec, symbols) != plain[1]["content"]
+    assert symbols.legend() in row[1]["content"]
+    assert score_response(spec, row[2]["content"])["reward"] == 1.0
+    assert _json_block(row[2]["content"]) == _json_block(plain[2]["content"])
+    if family in ("motif", "compose"):
+        assert f"so '{symbols.on}' = 1 and '{symbols.off}' = 0." in row[2]["content"]
+        assert f"The pattern is given as '{symbols.on}' on, '{symbols.off}' off." in row[2]["content"]
+
+
+@pytest.mark.parametrize("family", SYMBOL_FAMILIES)
+def test_an_augmented_derivation_names_no_symbol_the_prompt_does_not_use(by_family, family):
+    symbols = Symbols("*", "_", off_first=True)
+    answer = build_row(by_family[family], "derivation", symbols=symbols)["messages"][2]["content"]
+    reasoning = answer.split("```json")[0]
+    assert "#" not in reasoning and "'.'" not in reasoning
+    assert _bindings(reasoning) in ({}, {"*": "1", "_": "0"})
+
+
+def test_every_row_binds_its_symbols_as_its_legend_says_and_never_the_held_out_binding(train_records):
+    drawn = 0
+    for record in train_records:
+        symbols = pick_symbols(record, 0.5)
+        drawn += symbols is not None
+        row = build_row(record, "derivation", symbols=symbols)["messages"]
+        prompt_binding = _bindings(row[1]["content"].split("Network:")[0])
+        assert prompt_binding.get("#") != "0" and prompt_binding.get(".") != "1", record["id"]
+        assert _bindings(row[2]["content"].split("```json")[0]).items() <= prompt_binding.items(), record["id"]
+    assert drawn >= 20
+
+
+def test_no_symbol_pair_is_the_held_out_binding():
+    assert len(set(SYMBOL_PAIRS)) == len(SYMBOL_PAIRS)
+    assert all(on != "." and off != "#" and on != off for on, off in SYMBOL_PAIRS)
+
+
+def test_symbol_picks_depend_on_the_row_id_only(train_records):
+    picks = {r["id"]: pick_symbols(r, 0.5) for r in train_records}
+    assert picks == {r["id"]: pick_symbols(r, 0.5) for r in reversed(train_records)}
+    kept = train_records[::3]
+    assert {r["id"]: pick_symbols(r, 0.5) for r in kept} == {r["id"]: picks[r["id"]] for r in kept}
+    symbol_rows = [r for r in train_records if r["family"] in SYMBOL_FAMILIES]
+    share = sum(picks[r["id"]] is not None for r in symbol_rows) / len(symbol_rows)
+    assert 0.35 < share < 0.65
+    drawn = [picks[r["id"]] for r in symbol_rows if picks[r["id"]] is not None]
+    assert {s.off_first for s in drawn} == {False, True}
+    assert len({(s.on, s.off) for s in drawn}) > 3
+
+
+def test_only_the_fraction_and_the_family_decide_whether_a_row_is_redrawn(train_records):
+    for record in train_records:
+        assert pick_symbols(record, 0.0) is None
+        assert (pick_symbols(record, 1.0) is not None) == (record["family"] in SYMBOL_FAMILIES)
+    assert {r["family"] for r in train_records} >= {"color", *SYMBOL_FAMILIES}
+
+
+def test_a_zero_fraction_row_is_the_plain_row(by_family):
+    for record in by_family.values():
+        for mode in ("derivation", "json-only"):
+            assert build_row(record, mode, symbols=pick_symbols(record, 0.0)) == build_row(record, mode)
+
+
+def test_the_held_out_family_still_derives_through_its_own_legend():
+    record = next(r for r in build_split("test-ood", count=60) if r["family"] == "dark_motif")
+    row = build_row(record, "derivation", allow_held_out=True)["messages"]
+    assert "so '#' = 0 and '.' = 1." in row[2]["content"]
+    assert score_response(TaskSpec.from_json(record["task"]), row[2]["content"])["reward"] == 1.0
+
+
+def _row_lines(text: str) -> dict[str, list[tuple[str, list[int], list[float]]]]:
+    """The row lines of a derivation as ``{pattern: [(drawn row, cells, kernel row)]}``, '' for a lone pattern."""
+    found: dict[str, list] = {}
+    for _, name, drawn, cells, kernel in _ROW_LINE.findall(text):
+        found.setdefault(name, []).append((drawn, [int(c) for c in cells.split(", ")], json.loads(kernel)))
+    return found
+
+
+@pytest.mark.parametrize("family", ["motif", "compose"])
+@pytest.mark.parametrize("symbols", [None, Symbols("*", "_"), Symbols("1", "0", off_first=True), Symbols("X", ".")])
+def test_row_lines_write_the_kernel_rows_of_the_weights(by_family, family, symbols):
+    record = by_family[family]
+    spec = TaskSpec.from_json(record["task"])
+    text, weights = build_derivation(spec, record["id"], filter_steps="rows", symbols=symbols)
+    prompt = build_prompt(spec, symbols)
+    shown = symbols or Symbols()
+    found = _row_lines(text)
+    kernels = (
+        {"A": weights["conv_w"][0][0], "B": weights["conv_w"][1][0]}
+        if family == "compose"
+        else {"": weights["conv_w"][0][0]}
+    )
+    assert found
+    for name, rows in found.items():
+        assert [row[2] for row in rows] == kernels[name][:3]
+        for drawn, cells, _ in rows:
+            assert drawn in prompt
+            assert set(drawn) <= {shown.on, shown.off}
+            assert cells == [int(char == shown.on) for char in drawn]
+    assert "Must-be-1 cells:" not in text
+
+
+@pytest.mark.parametrize("k", [4, 5])
+def test_a_large_kernel_pads_its_row_lines_with_zeros_and_says_so(by_family, k):
+    spec = TaskSpec.from_json(by_family["motif"]["task"])
+    spec = replace(spec, arch=replace(spec.arch, kernel=k))
+    text, weights = build_derivation(spec, "x", filter_steps="rows")
+    rows = _row_lines(text)[""]
+    kernel = weights["conv_w"][0][0]
+    assert len(rows) == 3
+    assert [row[2] for row in rows] == kernel[:3]
+    assert all(len(row[2]) == k and not any(row[2][3:]) for row in rows)
+    assert all(len(row) == k and not any(row) for row in kernel[3:])
+    assert f"{'row 3 is' if k == 4 else f'rows 3 to {k - 1} are'} below it, all-zero kernel rows" in text
+
+
+def test_the_dark_legend_inverts_the_row_lines_and_still_scores_full_reward():
+    record = next(r for r in build_split("test-ood", count=60) if r["family"] == "dark_motif")
+    spec = TaskSpec.from_json(record["task"])
+    row = build_row(record, "derivation", allow_held_out=True, filter_steps="rows")["messages"][2]["content"]
+    assert score_response(spec, row)["reward"] == 1.0
+    lines = _row_lines(row)[""]
+    assert "so '#' = 0 and '.' = 1." in row
+    for drawn, cells, kernel in lines:
+        assert cells == [int(char == ".") for char in drawn]
+        assert kernel[: len(cells)] == [2.0 if cell else -2.0 for cell in cells]
+    assert [r[2] for r in lines] == build_derived_weights(spec)["conv_w"][0][0][:3]
+
+
+def test_row_steps_change_only_the_filter_lines_of_a_motif_and_a_default_is_cells(by_family):
+    assert FILTER_STEPS[0] == "cells"
+    for family in ("motif", "compose", "line", "count", "color"):
+        record = by_family[family]
+        cells = build_row(record, "derivation")
+        assert cells == build_row(record, "derivation", filter_steps="cells")
+        rows = build_row(record, "derivation", filter_steps="rows")
+        if family in ("line", "count", "color"):
+            assert rows == cells
+        else:
+            assert rows != cells
+            assert _json_block(rows["messages"][2]["content"]) == _json_block(cells["messages"][2]["content"])
+
+
+def test_an_unknown_filter_steps_is_refused(by_family):
+    record = by_family["motif"]
+    with pytest.raises(ValueError, match="filter_steps"):
+        build_row(record, "derivation", filter_steps="columns")
 
 
 if __name__ == "__main__":

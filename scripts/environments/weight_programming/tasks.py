@@ -68,11 +68,11 @@ _TEMPLATES = {
         "is a no.",
     ),
     "motif": (
-        "Output class 1 if the 3x3 pattern below appears anywhere in the image exactly ('#' on, '.' off), else 0.",
-        "Build a detector for the 3x3 pattern below. It counts only where every '#' pixel is on and every '.' "
-        "pixel is off. Class 1 if it occurs somewhere, else class 0.",
-        "Label 1 = an exact copy of this 3x3 pattern is in the image (# = on, . = off). Label 0 = no exact copy.",
-        "Say yes when the image holds this exact 3x3 stencil somewhere (lit where '#', dark where '.'); otherwise "
+        "Output class 1 if the 3x3 pattern below appears anywhere in the image exactly ('{on}' on, '{off}' off), else 0.",
+        "Build a detector for the 3x3 pattern below. It counts only where every '{on}' pixel is on and every "
+        "'{off}' pixel is off. Class 1 if it occurs somewhere, else class 0.",
+        "Label 1 = an exact copy of this 3x3 pattern is in the image ({on} = on, {off} = off). Label 0 = no exact copy.",
+        "Say yes when the image holds this exact 3x3 stencil somewhere (lit where '{on}', dark where '{off}'); otherwise "
         "say no.",
     ),
     "count": (
@@ -106,6 +106,32 @@ _TEMPLATES = {
         "On a bright canvas, say yes when this exact 3x3 stencil appears in dark ink ('#' dark, '.' bright).",
     ),
 }
+
+
+@dataclass(frozen=True)
+class Symbols:
+    """The characters a prompt draws 1 and 0 with, and whether its legend names the 0 symbol first. The defaults
+    are the standard prompt; only 1-channel binary-grid families accept another choice."""
+
+    on: str = "#"
+    off: str = "."
+    off_first: bool = False
+
+    def __post_init__(self):
+        for symbol in (self.on, self.off):
+            if len(symbol) != 1 or symbol.isspace() or symbol in "'|":
+                raise ValueError(f"symbol {symbol!r} must be one visible character other than ' and |")
+        if self.on == self.off:
+            raise ValueError(f"the symbols for 1 and 0 must differ, got {self.on!r} for both")
+
+    def legend(self) -> str:
+        meanings = [(self.on, 1), (self.off, 0)]
+        (first, first_value), (second, second_value) = meanings[::-1] if self.off_first else meanings
+        return f"Grids show '{first}' for {first_value} and '{second}' for {second_value}."
+
+    def render_bits(self, bits: str) -> str:
+        """A motif's ``#``/``.``/``|`` bits as the rows of its stencil drawn with these symbols."""
+        return bits.translate(str.maketrans({"#": self.on, ".": self.off})).replace("|", "\n")
 
 
 @dataclass(frozen=True)
@@ -382,20 +408,22 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
     }
 
 
-def _grid(image: np.ndarray, dark: bool) -> str:
+def _grid(image: np.ndarray, dark: bool, symbols: Symbols) -> str:
     if image.shape[0] == 3:
         letters = np.full(image.shape[1:], ".", dtype=object)
         for channel, letter in enumerate("RGB"):
             letters[image[channel] == 1] = letter
         return "\n".join("".join(row) for row in letters)
     marked = image[0] == 0 if dark else image[0] == 1
-    return "\n".join("".join("#" if v else "." for v in row) for row in marked)
+    return "\n".join("".join(symbols.on if v else symbols.off for v in row) for row in marked)
 
 
-def _describe_primitive(primitive: dict) -> str:
+def _describe_primitive(primitive: dict, symbols: Symbols) -> str:
     if primitive["kind"] == "line":
         return f"{primitive['length']} or more consecutive lit pixels {_ORIENTATION_TEXT[primitive['orientation']]}"
-    return "this exact 3x3 pattern ('#' on, '.' off):\n" + primitive["bits"].replace("|", "\n")
+    return f"this exact 3x3 pattern ('{symbols.on}' on, '{symbols.off}' off):\n" + symbols.render_bits(
+        primitive["bits"]
+    )
 
 
 def _describe_network(arch: Arch) -> str:
@@ -417,17 +445,21 @@ def _describe_network(arch: Arch) -> str:
     return "\n".join(steps) + "\n\nAnswer with one JSON object with exactly these keys and shapes:\n" + shapes
 
 
-def build_legend(spec: TaskSpec) -> str:
-    """The sentence of the prompt that says what the symbols of its grids mean."""
+def build_legend(spec: TaskSpec, symbols: Symbols | None = None) -> str:
+    """The sentence of the prompt that says what the symbols of its grids mean; raises ValueError when ``symbols``
+    is given for a 3-channel or ``dark_motif`` task, whose symbols are fixed."""
+    if symbols is not None and (spec.arch.in_channels == 3 or spec.family == "dark_motif"):
+        raise ValueError(f"symbols cannot change the prompt of a {spec.family!r} task")
     if spec.arch.in_channels == 3:
         return "Grids show R, G or B for a lit pixel and '.' for an unlit one."
     if spec.family == "dark_motif":
         return "Grids show '#' for a dark pixel (0) and '.' for a light one (1)."
-    return "Grids show '#' for 1 and '.' for 0."
+    return (symbols or Symbols()).legend()
 
 
-def build_prompt(spec: TaskSpec) -> str:
-    """The text a model reads: the image format, the network, the task and its visible examples."""
+def build_prompt(spec: TaskSpec, symbols: Symbols | None = None) -> str:
+    """The text a model reads: the image format, the network, the task and its visible examples, drawn with
+    ``symbols`` where given (see ``build_legend`` for what refuses them)."""
     arch, params = spec.arch, spec.params
     border = arch.kernel - 1
     pixels = (
@@ -435,7 +467,8 @@ def build_prompt(spec: TaskSpec) -> str:
         if arch.in_channels == 3
         else "1 channel, each pixel 0 or 1"
     )
-    legend = build_legend(spec)
+    legend = build_legend(spec, symbols)
+    symbols = symbols or Symbols()
     ring = 1 if spec.family == "dark_motif" else 0
     template = _TEMPLATES[spec.family][spec.template]
     if spec.family == "line":
@@ -447,10 +480,12 @@ def build_prompt(spec: TaskSpec) -> str:
     elif spec.family == "compose":
         task = (
             template.format(op=OP_TEXT[params["op"]])
-            + f"\nA = {_describe_primitive(params['a'])}\nB = {_describe_primitive(params['b'])}"
+            + f"\nA = {_describe_primitive(params['a'], symbols)}\nB = {_describe_primitive(params['b'], symbols)}"
         )
+    elif spec.family == "motif":
+        task = template.format(on=symbols.on, off=symbols.off) + "\n" + symbols.render_bits(params["bits"])
     else:
-        task = template + "\n" + params["bits"].replace("|", "\n")
+        task = template + "\n" + symbols.render_bits(params["bits"])
     parts = [
         "You program a tiny convolutional network by writing its weights directly. Nothing is trained: the "
         "weights you write are used as they are and scored on fresh images you have not seen.",
@@ -463,7 +498,9 @@ def build_prompt(spec: TaskSpec) -> str:
         images, labels = sample_images(spec, spec.n_examples, np.random.default_rng([spec.visible_seed, 0]))
         order = np.random.default_rng([spec.visible_seed, 2]).permutation(spec.n_examples)
         dark = spec.family == "dark_motif"
-        examples = [f"Example {i + 1} (class {labels[j]}):\n{_grid(images[j], dark)}" for i, j in enumerate(order)]
+        examples = [
+            f"Example {i + 1} (class {labels[j]}):\n{_grid(images[j], dark, symbols)}" for i, j in enumerate(order)
+        ]
         parts.append("Labeled examples:\n\n" + "\n\n".join(examples))
     parts.append("Reason it through, then end your answer with the JSON object in a ```json block.")
     return "\n\n".join(parts)
