@@ -49,6 +49,10 @@ mean over training seeds 42, 1 and 2: 0.624, 0.595 and 0.600. The submitted chec
 | test-ood compose family, 3-seed mean | 0.378 | 0.415 |
 | test-ood answers cut at the 16,384-token limit (of 1,800), 3-seed mean | 123 | 176 |
 
+`competition/artifacts/gpt-oss/` holds the runs behind the table. `reports/` has each run's eval report and the
+length-limit counts. `logs/` has the logs of the sample generation, the row building, each seed's training and the
+evals, with local paths redacted. The answer files are too large for git and go to the HF dataset.
+
 ## How to reproduce
 
 Generation needs vLLM, so the eval runs in `public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0`. It builds the frozen

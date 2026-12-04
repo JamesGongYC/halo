@@ -1,0 +1,74 @@
+{
+  "base-reasoning": {
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 62
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 123
+    }
+  },
+  "base-no-reasoning": {
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 6
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 12
+    }
+  },
+  "rft-seed42": {
+    "val": {
+      "answers": 900,
+      "length_limit": 48
+    },
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 96
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 173
+    }
+  },
+  "rft-seed1": {
+    "val": {
+      "answers": 900,
+      "length_limit": 37
+    },
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 103
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 187
+    }
+  },
+  "rft-seed2": {
+    "val": {
+      "answers": 900,
+      "length_limit": 40
+    },
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 114
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 169
+    }
+  },
+  "qwen3-4b-on-rft-rows-seed1": {
+    "val": {
+      "answers": 900,
+      "length_limit": 207
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 783
+    }
+  }
+}

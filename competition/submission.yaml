@@ -176,7 +176,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
+artifacts: ["competition/artifacts/gpt-oss"]  # paths with logs, traces or profiles
 agents:             # coding agents used: - {name: "Claude Code", model: "..."}
   - {name: "Claude Code", model: "claude-opus-5-5"}
 notes: >-          # free form: anything else the judges should know
@@ -188,7 +188,10 @@ notes: >-          # free form: anything else the judges should know
   sinks (reset_sinks false), so training matches how the model is served. The rows: evaluate --split train --limit
   3000 --n 3 --keep-special-tokens --max-tokens 16384 --max-model-len 20480 on the base model, then rejection_rows.py
   with its defaults: 3,888 rows from 2,360 of the 3,000 tasks. Without its reasoning (analysis channel left empty)
-  the base model scores 0.020 on test-ood, so the baseline above is the stronger one.
+  the base model scores 0.020 on test-ood, so the baseline above is the stronger one. competition/artifacts/gpt-oss
+  holds, under reports/, each run's evaluate report (the base with and without reasoning, RFT seeds 42, 1 and 2, and
+  Qwen3-4B trained on the same rows) and the length-limit counts; under logs/, the generation, row-building, training
+  and eval logs with local paths redacted. The answer files are too large for git and go to the HF dataset.
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
   Xor and the compose family barely move (xor 0.345 to 0.380, compose 0.378 to 0.415 on test-ood): the train
   rows hold few correct compose answers, because the base model rarely solves them. Answers get longer, and more of
