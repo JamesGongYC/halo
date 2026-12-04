@@ -176,7 +176,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
+artifacts: ["competition/artifacts/qwen"]  # paths with logs, traces or profiles
 agents:             # coding agents used: - {name: "Claude Code", model: "..."}
   - {name: "Claude Code", model: "claude-opus-5-5"}
   - {name: "Claude Code subagents", model: "claude-sonnet-5-5"}
@@ -188,13 +188,16 @@ notes: >-          # free form: anything else the judges should know
   plus 0.5 to build the splits and about 1 for the 8 GB download. The training rows come from derivations.py --per-family 2400 --limit 12000 --seed 0 on
   the train split, and the Modal launcher (modal_train.py run_sft) runs finetune.command, then merges the adapter.
   The v4 derivation method was chosen after seeing which held-out axes v3 failed. v3, frozen before that, scores
-  test-ood 0.655 (3 seeds: 0.692, 0.647, 0.627) and test-id 0.993.
+  test-ood 0.655 (3 seeds: 0.692, 0.647, 0.627) and test-id 0.993. competition/artifacts/qwen holds, under
+  reports/, the evaluate report behind every result point (the base model, and seeds 42, 1 and 2 on val, test-id and
+  test-ood, rebuilt from the answer files with evaluate --answers) and both forgetting reports; under logs/, the
+  training and eval logs with local paths redacted; under answers/, the three seeds' answer files.
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
   Polarity-inverted (dark) motifs stay unsolved, 0.104 over 3 seeds (0.03 to 0.22): the model quotes the legend,
   then puts positive weights on the dark cells. On xor it gets the filters right but picks OR for "exactly one" in
   41% of answers. General ability drops 5 to 7 points (GSM8K-200 0.955 to 0.887, MMLU-200 0.778 to 0.730). Mixing
   the base's own chat answers back into training recovers most of that, but test-ood falls from 0.743 to 0.685.
-  Training on all 20k train tasks in place of 12k lowered val and test-ood. Only one base model was tested.
+  Training on all 20k train tasks in place of 12k lowered val and test-ood. Only one base model was trained.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

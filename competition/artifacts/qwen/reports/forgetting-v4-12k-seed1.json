@@ -1,0 +1,27 @@
+{
+  "model": "/mnt/halo/runs/wp-sft-derivation-v4-12k-seed1/merged",
+  "benchmarks": {
+    "gsm8k": {
+      "questions": 200,
+      "samples": 3,
+      "accuracy": 0.8867,
+      "accuracy_per_sample": [
+        0.89,
+        0.875,
+        0.895
+      ],
+      "no_final_answer_rate": 0.0
+    },
+    "mmlu": {
+      "questions": 200,
+      "samples": 3,
+      "accuracy": 0.73,
+      "accuracy_per_sample": [
+        0.705,
+        0.755,
+        0.73
+      ],
+      "no_final_answer_rate": 0.0033
+    }
+  }
+}

@@ -51,6 +51,11 @@ top-p 0.95, at most 4,096 new tokens, sampling seed 0, vLLM 0.32.0.
 The v4 derivation method was chosen after seeing which held-out axes v3 failed. v3, frozen before that, scores
 test-ood 0.655 over 3 seeds, 0.692, 0.647 and 0.627, and test-id 0.993.
 
+`competition/artifacts/qwen/` holds the runs behind the table. `reports/` has the eval report of each row, rebuilt
+from the answer files with `evaluate --answers`, and both forgetting reports. `logs/` has the training and eval logs
+of the three seeds and the base, with local paths redacted, and `answers/` the seeds' answer files, so the scores can
+be checked without a GPU.
+
 ## How to reproduce
 
 Generation needs vLLM, so the eval runs in `public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0`. It builds the frozen splits
@@ -79,7 +84,7 @@ Dark motifs, drawn with inverted polarity, stay unsolved at 0.104 over 3 seeds: 
 weights on the dark cells. On xor it gets the filters right but picks OR for "exactly one" in 41% of answers. General
 ability drops 5 to 7 points: GSM8K-200 from 0.955 to 0.887, MMLU-200 from 0.778 to 0.730. Mixing the base's own chat answers
 back into training recovers most of that, but test-ood falls from 0.743 to 0.685. Training on all 20k train tasks in
-place of 12k lowered val and test-ood. Only one base model was tested.
+place of 12k lowered val and test-ood. Only one base model was trained.
 
 ## Acknowledgment
 
