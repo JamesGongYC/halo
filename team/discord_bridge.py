@@ -21,6 +21,8 @@ The bot token is read from $DISCORD_BOT_TOKEN or ~/.config/halo-board/discord.en
   python3 team/discord_bridge.py                      # poll forever (every 60 s)
   python3 team/discord_bridge.py --channels 123,456   # only these channel IDs
 """
+# ruff: noqa: T201  -- stdout is the bridge's output: a watching session gets one event per printed line.
+
 import argparse
 import json
 import os
@@ -40,7 +42,8 @@ ALERT_RE = re.compile(
     r"\bcredits?\b|\bredeem|\bcoupons?\b|\bvouchers?\b|\b(promo|redeem|coupon|voucher|access|invite|credit)[ -]?codes?\b|"
     r"\bclaim|\bapi[ -]?keys?\b|\bgpu[ -]?hours\b|\$\s?\d|\bdeadlines?\b|\bcutoff\b|\bextended\b|\bextension\b|"
     r"\b(google |typeform |tally )?forms?\b|\bsign[ -]?up\b|\bexpir|\bquota\b|\brules? (change|update)|@everyone|@here",
-    re.I)
+    re.I,
+)
 TEXT_TYPES = {0, 5, 10, 11, 12}  # text, announcement, threads
 
 
@@ -52,15 +55,18 @@ def token():
             if line.startswith("DISCORD_BOT_TOKEN="):
                 t = line.split("=", 1)[1].strip().strip('"')
     if not t:
-        sys.exit("discord_bridge: no token. Put DISCORD_BOT_TOKEN=... in {} (chmod 600).".format(env))
+        sys.exit(f"discord_bridge: no token. Put DISCORD_BOT_TOKEN=... in {env} (chmod 600).")
     return t
 
 
 def dget(path, tok):
-    req = urllib.request.Request(API + path, headers={
-        "Authorization": "Bot " + tok,
-        "User-Agent": "DiscordBot (https://discord.com/developers, 1.0)",
-    })
+    req = urllib.request.Request(
+        API + path,
+        headers={
+            "Authorization": "Bot " + tok,
+            "User-Agent": "DiscordBot (https://discord.com/developers, 1.0)",
+        },
+    )
     for attempt in range(4):
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
@@ -84,8 +90,13 @@ def board_cfg():
 
 
 def gh_comment(repo, num, body):
-    subprocess.run(["gh", "api", "repos/{}/issues/{}/comments".format(repo, num), "-X", "POST", "--input", "-"],
-                   input=json.dumps({"body": body}), capture_output=True, text=True, check=True)
+    subprocess.run(
+        ["gh", "api", f"repos/{repo}/issues/{num}/comments", "-X", "POST", "--input", "-"],
+        input=json.dumps({"body": body}),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
 
 
 def readable_channels(tok, only):
@@ -97,7 +108,9 @@ def readable_channels(tok, only):
         try:
             for t in dget("/guilds/{}/threads/active".format(g["id"]), tok).get("threads", []):
                 if not only or t["id"] in only or t.get("parent_id") in only:
-                    chans.append({"guild": g["name"], "id": t["id"], "name": t["name"], "last": t.get("last_message_id")})
+                    chans.append(
+                        {"guild": g["name"], "id": t["id"], "name": t["name"], "last": t.get("last_message_id")}
+                    )
         except urllib.error.HTTPError:
             pass
     return chans
@@ -129,7 +142,9 @@ def poll(tok, only, st, cfg, quiet_first):
         try:
             msgs = dget("/channels/{}/messages?after={}&limit=100".format(ch["id"], last), tok)
         except urllib.error.HTTPError as e:
-            print("cannot read #{} ({}); give the bot Read Message History there".format(ch["name"], e.code), flush=True)
+            print(
+                "cannot read #{} ({}); give the bot Read Message History there".format(ch["name"], e.code), flush=True
+            )
             continue
         for m in sorted(msgs, key=lambda x: int(x["id"])):
             text = render(m)
@@ -138,18 +153,29 @@ def poll(tok, only, st, cfg, quiet_first):
             author = (m.get("author") or {}).get("global_name") or (m.get("author") or {}).get("username", "?")
             link = "https://discord.com/channels/{}/{}/{}".format(m.get("guild_id", "@me"), ch["id"], m["id"])
             alert = bool(ALERT_RE.search(text))
-            print("{} [{}/#{}] {}: {}".format("ALERT" if alert else "MSG", ch["guild"], ch["name"], author,
-                                              re.sub(r"\s+", " ", text)[:400]), flush=True)
+            print(
+                "{} [{}/#{}] {}: {}".format(
+                    "ALERT" if alert else "MSG", ch["guild"], ch["name"], author, re.sub(r"\s+", " ", text)[:400]
+                ),
+                flush=True,
+            )
             if repo:
                 body = "**#{}** · {} · [{}]({})\n\n{}\n\n<!-- agent:discord-bridge -->".format(
-                    ch["name"], author, m["timestamp"][:16].replace("T", " ") + " UTC", link,
-                    "\n".join("> " + l for l in text.splitlines()))
+                    ch["name"],
+                    author,
+                    m["timestamp"][:16].replace("T", " ") + " UTC",
+                    link,
+                    "\n".join("> " + line for line in text.splitlines()),
+                )
                 try:
                     if pinned.get("discord"):
                         gh_comment(repo, pinned["discord"], body)
                     if alert and pinned.get("announce"):
-                        gh_comment(repo, pinned["announce"], "🚨 **Discord alert** — act on it if it concerns "
-                                                             "credits or deadlines.\n\n" + body)
+                        gh_comment(
+                            repo,
+                            pinned["announce"],
+                            "🚨 **Discord alert** — act on it if it concerns credits or deadlines.\n\n" + body,
+                        )
                 except subprocess.CalledProcessError as e:
                     print("could not post to GitHub: {}".format((e.stderr or "")[:200]), flush=True)
             st[ch["id"]] = m["id"]
@@ -181,12 +207,14 @@ def main():
             STATE.write_text(json.dumps(st))
         except urllib.error.HTTPError as e:
             if e.code == 401:
-                sys.exit("discord_bridge: token rejected (401). Reset it in the Developer Portal and update discord.env.")
-            print("discord error {}; retrying".format(e.code), flush=True)
+                sys.exit(
+                    "discord_bridge: token rejected (401). Reset it in the Developer Portal and update discord.env."
+                )
+            print(f"discord error {e.code}; retrying", flush=True)
         except Exception as e:
-            print("bridge error: {}; retrying".format(str(e)[:200]), flush=True)
+            print(f"bridge error: {str(e)[:200]}; retrying", flush=True)
         if first:
-            print("bridge up — polling every {}s".format(a.interval), flush=True)
+            print(f"bridge up — polling every {a.interval}s", flush=True)
             first = False
         if a.once:
             return
