@@ -1,0 +1,284 @@
+{
+  "test-id": {
+    "prompts": 500,
+    "samples": 3,
+    "pass_at_1": 1.0,
+    "pass_at_1_per_sample": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "parse_failures": 0,
+    "overall": {
+      "n": 1500,
+      "reward": 1.0,
+      "accuracy": 1.0,
+      "parse_failures": 0
+    },
+    "by_axis": {
+      "in-distribution": {
+        "n": 1500,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      }
+    },
+    "by_family": {
+      "color": {
+        "n": 228,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      },
+      "compose": {
+        "n": 525,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      },
+      "count": {
+        "n": 153,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      },
+      "line": {
+        "n": 204,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      },
+      "motif": {
+        "n": 390,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      }
+    },
+    "verified_best_of_n": {
+      "overall": {
+        "n": 500,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      },
+      "by_axis": {
+        "in-distribution": {
+          "n": 500,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        }
+      },
+      "by_family": {
+        "color": {
+          "n": 76,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "compose": {
+          "n": 175,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "count": {
+          "n": 51,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "line": {
+          "n": 68,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "motif": {
+          "n": 130,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        }
+      }
+    }
+  },
+  "test-ood": {
+    "prompts": 600,
+    "samples": 3,
+    "pass_at_1": 0.7568,
+    "pass_at_1_per_sample": [
+      0.7497,
+      0.7587,
+      0.762
+    ],
+    "parse_failures": 3,
+    "overall": {
+      "n": 1800,
+      "reward": 0.7568,
+      "accuracy": 0.8722,
+      "parse_failures": 3
+    },
+    "by_axis": {
+      "count-16": {
+        "n": 282,
+        "reward": 0.9877,
+        "accuracy": 0.9956,
+        "parse_failures": 1
+      },
+      "dark-motif": {
+        "n": 297,
+        "reward": 0.0622,
+        "accuracy": 0.5266,
+        "parse_failures": 0
+      },
+      "held-out-motif": {
+        "n": 291,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      },
+      "kernel-5": {
+        "n": 264,
+        "reward": 0.9167,
+        "accuracy": 0.9601,
+        "parse_failures": 1
+      },
+      "paraphrase": {
+        "n": 309,
+        "reward": 0.9708,
+        "accuracy": 0.987,
+        "parse_failures": 1
+      },
+      "xor": {
+        "n": 357,
+        "reward": 0.6507,
+        "accuracy": 0.7949,
+        "parse_failures": 0
+      }
+    },
+    "by_family": {
+      "color": {
+        "n": 39,
+        "reward": 0.9155,
+        "accuracy": 0.9577,
+        "parse_failures": 0
+      },
+      "compose": {
+        "n": 456,
+        "reward": 0.7249,
+        "accuracy": 0.8386,
+        "parse_failures": 0
+      },
+      "count": {
+        "n": 321,
+        "reward": 0.9737,
+        "accuracy": 0.9899,
+        "parse_failures": 2
+      },
+      "dark_motif": {
+        "n": 297,
+        "reward": 0.0622,
+        "accuracy": 0.5266,
+        "parse_failures": 0
+      },
+      "line": {
+        "n": 300,
+        "reward": 0.9267,
+        "accuracy": 0.9649,
+        "parse_failures": 1
+      },
+      "motif": {
+        "n": 387,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      }
+    },
+    "verified_best_of_n": {
+      "overall": {
+        "n": 600,
+        "reward": 0.772,
+        "accuracy": 0.8842,
+        "parse_failures": 0
+      },
+      "by_axis": {
+        "count-16": {
+          "n": 94,
+          "reward": 0.9894,
+          "accuracy": 0.9947,
+          "parse_failures": 0
+        },
+        "dark-motif": {
+          "n": 99,
+          "reward": 0.0656,
+          "accuracy": 0.5305,
+          "parse_failures": 0
+        },
+        "held-out-motif": {
+          "n": 97,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "kernel-5": {
+          "n": 88,
+          "reward": 0.9224,
+          "accuracy": 0.9612,
+          "parse_failures": 0
+        },
+        "paraphrase": {
+          "n": 103,
+          "reward": 0.9565,
+          "accuracy": 0.9782,
+          "parse_failures": 0
+        },
+        "xor": {
+          "n": 119,
+          "reward": 0.7315,
+          "accuracy": 0.8584,
+          "parse_failures": 0
+        }
+      },
+      "by_family": {
+        "color": {
+          "n": 13,
+          "reward": 0.8233,
+          "accuracy": 0.9117,
+          "parse_failures": 0
+        },
+        "compose": {
+          "n": 152,
+          "reward": 0.7848,
+          "accuracy": 0.8867,
+          "parse_failures": 0
+        },
+        "count": {
+          "n": 107,
+          "reward": 0.9772,
+          "accuracy": 0.9886,
+          "parse_failures": 0
+        },
+        "dark_motif": {
+          "n": 99,
+          "reward": 0.0656,
+          "accuracy": 0.5305,
+          "parse_failures": 0
+        },
+        "line": {
+          "n": 100,
+          "reward": 0.9317,
+          "accuracy": 0.9659,
+          "parse_failures": 0
+        },
+        "motif": {
+          "n": 129,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        }
+      }
+    }
+  }
+}

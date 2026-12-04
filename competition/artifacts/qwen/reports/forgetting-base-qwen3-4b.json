@@ -1,0 +1,27 @@
+{
+  "model": "Qwen/Qwen3-4B-Instruct-2507",
+  "benchmarks": {
+    "gsm8k": {
+      "questions": 200,
+      "samples": 3,
+      "accuracy": 0.955,
+      "accuracy_per_sample": [
+        0.955,
+        0.965,
+        0.945
+      ],
+      "no_final_answer_rate": 0.005
+    },
+    "mmlu": {
+      "questions": 200,
+      "samples": 3,
+      "accuracy": 0.7783,
+      "accuracy_per_sample": [
+        0.79,
+        0.76,
+        0.785
+      ],
+      "no_final_answer_rate": 0.0083
+    }
+  }
+}
