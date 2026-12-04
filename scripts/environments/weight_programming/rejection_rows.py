@@ -1,5 +1,5 @@
-"""SFT rows from a model's own correct answers to train tasks: per record, the first ``per_task`` samples whose final
-answer scores reward 1.0, split into the harmony analysis channel (``thinking``) and the final answer (``content``).
+"""SFT rows from a model's own correct answers to train tasks: per record, up to ``per_task`` samples whose final
+answer scores reward 1.0 (the first ones, or the shortest with ``--shortest``), split into the harmony analysis channel (``thinking``) and the final answer (``content``).
 Reads only the train split, so no eval task can reach the rows. Run from the repository root on answer files that
 ``evaluate --split train --keep-special-tokens`` wrote:
     python -m scripts.environments.weight_programming.rejection_rows --answers <dir> --splits <dir> --out rows.jsonl"""
@@ -32,20 +32,19 @@ def split_harmony_turn(response: str) -> tuple[str, str] | None:
 
 
 def build_rejection_rows(
-    records: list[dict], samples: list[dict[str, str]], per_task: int, max_chars: int
+    records: list[dict], samples: list[dict[str, str]], per_task: int, max_chars: int, shortest: bool = False
 ) -> tuple[list[dict], dict[str, int]]:
-    """Rows of the first ``per_task`` usable samples of each record, in sample order, and the count of samples
-    skipped per reason: ``unsplit`` (no clean analysis/final split), ``wrong`` (final answer below reward 1.0) or
-    ``too_long`` (analysis and final longer than ``max_chars`` together)."""
+    """Rows of up to ``per_task`` usable samples of each record, the first in sample order or, with ``shortest``, the
+    shortest analysis + final (which counters the length drift of training on long samples), and the count of every
+    sample skipped per reason: ``unsplit`` (no clean analysis/final split), ``wrong`` (final answer below reward 1.0)
+    or ``too_long`` (analysis and final longer than ``max_chars`` together)."""
     rows, skipped = [], dict.fromkeys(SKIPS, 0)
     for record in records:
         if record["split"] != SPLIT:
             raise ValueError(f"record {record['id']} is from split {record['split']!r}; rows come from train only")
         spec = TaskSpec.from_json(record["task"])
-        kept = 0
+        usable = []
         for sample, responses in enumerate(samples):
-            if kept == per_task:
-                break
             parts = split_harmony_turn(responses[record["id"]])
             if parts is None:
                 skipped["unsplit"] += 1
@@ -57,6 +56,10 @@ def build_rejection_rows(
             if score_response(spec, final)["reward"] < 1.0:
                 skipped["wrong"] += 1
                 continue
+            usable.append((sample, analysis, final))
+        if shortest:
+            usable.sort(key=lambda kept: (len(kept[1]) + len(kept[2]), kept[0]))
+        for sample, analysis, final in usable[:per_task]:
             rows.append(
                 {
                     "id": f"{record['id']}-s{sample}",
@@ -69,7 +72,6 @@ def build_rejection_rows(
                     ],
                 }
             )
-            kept += 1
     return rows, skipped
 
 
@@ -83,11 +85,14 @@ def main() -> None:
     parser.add_argument(
         "--max-chars", type=int, default=32000, help="longest analysis + final kept, in characters (~8k tokens)"
     )
+    parser.add_argument(
+        "--shortest", action="store_true", help="keep the shortest correct samples of a task, not the first ones"
+    )
     args = parser.parse_args()
     samples = read_answer_files(args.answers, SPLIT, args.model_slug)
     answered = set.intersection(*(set(sample) for sample in samples))
     records = [record for record in load_split_records(args.splits, [SPLIT])[SPLIT] if record["id"] in answered]
-    rows, skipped = build_rejection_rows(records, samples, args.per_task, args.max_chars)
+    rows, skipped = build_rejection_rows(records, samples, args.per_task, args.max_chars, args.shortest)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("".join(json.dumps(row) + "\n" for row in rows))
     tasks = len({row["id"].rsplit("-s", 1)[0] for row in rows})
