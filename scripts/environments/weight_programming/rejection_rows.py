@@ -1,0 +1,98 @@
+"""SFT rows from a model's own correct answers to train tasks: per record, the first ``per_task`` samples whose final
+answer scores reward 1.0, split into the harmony analysis channel (``thinking``) and the final answer (``content``).
+Reads only the train split, so no eval task can reach the rows. Run from the repository root on answer files that
+``evaluate --split train --keep-special-tokens`` wrote:
+    python -m scripts.environments.weight_programming.rejection_rows --answers <dir> --splits <dir> --out rows.jsonl"""
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+from scripts.environments.weight_programming.generation import load_split_records, read_answer_files
+from scripts.environments.weight_programming.tasks import SYSTEM_PROMPT, TaskSpec, score_response
+
+SPLIT = "train"
+# A served gpt-oss turn: one analysis message, then the final message; the stop token may be cut from the text.
+HARMONY_TURN = re.compile(
+    r"^<\|channel\|>analysis<\|message\|>(?P<analysis>.*?)<\|end\|>"
+    r"<\|start\|>assistant<\|channel\|>final<\|message\|>(?P<final>.*?)(?:<\|return\|>)?$",
+    re.DOTALL,
+)
+SKIPS = ("unsplit", "wrong", "too_long")
+
+
+def split_harmony_turn(response: str) -> tuple[str, str] | None:
+    """The (analysis, final) texts of one served gpt-oss turn, or None when ``response`` is not exactly one analysis
+    message followed by one final message."""
+    match = HARMONY_TURN.match(response.strip())
+    if match is None or "<|" in match["analysis"] or "<|" in match["final"]:
+        return None
+    return match["analysis"].strip(), match["final"].strip()
+
+
+def build_rejection_rows(
+    records: list[dict], samples: list[dict[str, str]], per_task: int, max_chars: int
+) -> tuple[list[dict], dict[str, int]]:
+    """Rows of the first ``per_task`` usable samples of each record, in sample order, and the count of samples
+    skipped per reason: ``unsplit`` (no clean analysis/final split), ``wrong`` (final answer below reward 1.0) or
+    ``too_long`` (analysis and final longer than ``max_chars`` together)."""
+    rows, skipped = [], dict.fromkeys(SKIPS, 0)
+    for record in records:
+        if record["split"] != SPLIT:
+            raise ValueError(f"record {record['id']} is from split {record['split']!r}; rows come from train only")
+        spec = TaskSpec.from_json(record["task"])
+        kept = 0
+        for sample, responses in enumerate(samples):
+            if kept == per_task:
+                break
+            parts = split_harmony_turn(responses[record["id"]])
+            if parts is None:
+                skipped["unsplit"] += 1
+                continue
+            analysis, final = parts
+            if len(analysis) + len(final) > max_chars:
+                skipped["too_long"] += 1
+                continue
+            if score_response(spec, final)["reward"] < 1.0:
+                skipped["wrong"] += 1
+                continue
+            rows.append(
+                {
+                    "id": f"{record['id']}-s{sample}",
+                    "family": record["family"],
+                    "axis": record["axis"],
+                    "messages": [
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": record["prompt"]},
+                        {"role": "assistant", "content": final, "thinking": analysis},
+                    ],
+                }
+            )
+            kept += 1
+    return rows, skipped
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--answers", type=Path, required=True, help="directory of <slug>__train__s<k>.jsonl files")
+    parser.add_argument("--splits", type=Path, required=True, help="directory holding train.jsonl")
+    parser.add_argument("--out", type=Path, required=True, help="JSONL file for the SFT rows")
+    parser.add_argument("--model-slug", help="the model of the answer files when the directory holds several")
+    parser.add_argument("--per-task", type=int, default=2, help="most rows kept from one task")
+    parser.add_argument(
+        "--max-chars", type=int, default=32000, help="longest analysis + final kept, in characters (~8k tokens)"
+    )
+    args = parser.parse_args()
+    samples = read_answer_files(args.answers, SPLIT, args.model_slug)
+    answered = set.intersection(*(set(sample) for sample in samples))
+    records = [record for record in load_split_records(args.splits, [SPLIT])[SPLIT] if record["id"] in answered]
+    rows, skipped = build_rejection_rows(records, samples, args.per_task, args.max_chars)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    tasks = len({row["id"].rsplit("-s", 1)[0] for row in rows})
+    print(f"{len(rows)} rows from {tasks} of {len(records)} train tasks; skipped {skipped}")
+
+
+if __name__ == "__main__":
+    main()

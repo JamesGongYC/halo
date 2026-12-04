@@ -144,6 +144,25 @@ def test_generation_reads_the_chat_template_file_and_scores_what_it_returns(tmp_
     assert json.loads((out / "1" / "report.json").read_text())["test-id"]["pass_at_1"] == pytest.approx(0.5)
 
 
+def test_keep_special_tokens_reaches_the_generator(tmp_path, monkeypatch):
+    records = build_split("test-id", 1)
+    splits, _ = _write_run(tmp_path, records, [])
+    seen = []
+
+    def fake_generate_answers(**arguments):
+        seen.append(arguments["skip_special_tokens"])
+        return [
+            {"id": records[0]["id"], "sample": 0, "response": GARBAGE, "finish_reason": "stop", "completion_tokens": 1}
+        ]
+
+    monkeypatch.setattr(evaluate, "generate_answers", fake_generate_answers)
+    argv = ["evaluate", "--splits", str(splits), "--split", "test-id", "--model", "org/model", "--n", "1"]
+    for extra in ([], ["--keep-special-tokens"]):
+        monkeypatch.setattr("sys.argv", [*argv, "--out", str(tmp_path / f"out{len(seen)}"), *extra])
+        evaluate.main()
+    assert seen == [True, False]
+
+
 def test_answer_files_of_two_models_or_a_missing_sample_raise(tmp_path):
     for name in ("a__test-id__s0.jsonl", "b__test-id__s0.jsonl"):
         (tmp_path / name).write_text("")
