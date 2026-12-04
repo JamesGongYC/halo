@@ -28,13 +28,21 @@ track: "ft-gpt-oss"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks: ["modal"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "gpt-oss-20b learns to write tiny CNN weights from its own correct reasoning"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: >-
+  Weight-space programming: the model reads a visual detection task in words, plus a few example images drawn as
+  character grids, and writes the literal weights of a tiny CNN that solves it. The network is scored on hidden
+  images. We post-train gpt-oss-20b with Halo LoRA SFT on its own correct answers (rejection sampling): the base
+  model answers 3,000 train tasks 3 times with its full reasoning, every answer whose network scores reward 1.0 is
+  kept with its harmony analysis channel, and the model trains on both channels with its attention sinks live. On
+  task kinds held out of training the base model, reasoning at the same 16k-token budget, scores 0.552 and the
+  trained model 0.606 (mean of 3 training seeds), with every held-out axis up. The task kit, the row builder
+  (rejection_rows.py), the eval and the Modal launchers are in scripts/environments/weight_programming/.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -57,7 +65,7 @@ run:
   command: ""       # ONE command that reproduces your result
   config: ""        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  hardware: "H100"  # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
   minutes: null     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
@@ -68,18 +76,31 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "test-ood reward of the written CNN on hidden images, on task kinds held out of training"  # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "max(0, (accuracy - chance) / (1 - chance)), 0 to 1"
+  baseline: 0.552   # headline number WITHOUT your change (base commit, or the base model)
+  value: 0.606      # the same WITH it
+  repeats: 3        # how many times you measured each side. At least 3.
+  seed: 1
+  conditions: "value is the mean over 3 training seeds (42, 1, 2: 0.624, 0.595, 0.600); the checkpoint is seed 1, picked on val (0.724 against 0.722 and 0.712). baseline is openai/gpt-oss-20b with its own harmony template and reasoning, under the same settings. Each eval: the 600 test-ood tasks splits.py builds, checked against splits_manifest.json; 3 samples per task, temperature 0.7, top-p 0.95, at most 16,384 new tokens, max model length 20,480, sampling seed 0; vLLM 0.32.0 in public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0 on 1x H100"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:           # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+    - {label: "test-id reward, 3-seed mean", baseline: 0.586, value: 0.634}
+    - {label: "test-ood reward, 3-seed mean", baseline: 0.552, value: 0.606}
+    - {label: "test-ood reward, the submitted checkpoint (seed 1)", baseline: 0.552, value: 0.595}
+    - {label: "test-id, verified best-of-3 (pick by the visible examples), 3-seed mean", baseline: 0.851, value: 0.849}
+    - {label: "test-ood, verified best-of-3 (pick by the visible examples), 3-seed mean", baseline: 0.761, value: 0.801}
+    - {label: "test-ood count-16, 3-seed mean", baseline: 0.701, value: 0.717}
+    - {label: "test-ood dark motif, 3-seed mean", baseline: 0.561, value: 0.654}
+    - {label: "test-ood held-out motif, 3-seed mean", baseline: 0.503, value: 0.580}
+    - {label: "test-ood kernel-5, 3-seed mean", baseline: 0.728, value: 0.750}
+    - {label: "test-ood paraphrase, 3-seed mean", baseline: 0.541, value: 0.621}
+    - {label: "test-ood xor, 3-seed mean", baseline: 0.345, value: 0.380}
+    - {label: "test-ood compose family, 3-seed mean", baseline: 0.378, value: 0.415}
+    - {label: "test-ood answers cut at the 16,384-token limit (of 1,800), 3-seed mean", baseline: 123, value: 176}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -104,13 +125,13 @@ optimization:
 finetune:
   checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
+  recipe: "examples/sft/gptoss/weight-programming-gptoss-20b-lora-rft.yaml"  # path of the Halo config you trained with
+  command: "python scripts/training/sft.py examples/sft/gptoss/weight-programming-gptoss-20b-lora-rft.yaml --output_dir=/mnt/halo/runs/gptoss-rft-s1/checkpoint --report_to=none --seed=1"  # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  dataset_code: "scripts/environments/weight_programming/rejection_rows.py"  # path of the code that generated it
+  generated_with: ["modal: openai/gpt-oss-20b"]  # models that generated the data, each as "<service>: <model>"
+  eval_command: "python -m scripts.environments.weight_programming.evaluate --model openai/gpt-oss-20b --splits /tmp/wp-splits --max-tokens 16384 --max-model-len 20480 --out /tmp/wp-eval"  # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "built by the eval command itself (scripts/environments/weight_programming/splits.py, checked against splits_manifest.json): 500 test-id and 600 test-ood tasks"  # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -120,7 +141,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
+  used: "Modal: every generation, SFT and eval job of this track ran on Modal (workspace jackshi): train-set sampling and evals in 1x H100 containers on the vLLM image, LoRA SFT on 1x B200 on the blackwell image"  # which partner platforms you used, and for what
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -156,9 +177,25 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+agents:             # coding agents used: - {name: "Claude Code", model: "..."}
+  - {name: "Claude Code", model: "claude-opus-5-5"}
+notes: >-          # free form: anything else the judges should know
+  Run the eval in public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0: generation needs vLLM, which Halo's training
+  images don't hold. finetune.eval_command is written with the base model's id: swap it for finetune.checkpoint to
+  score ours. run.command will be that eval with --limit 50 --n 1 on our checkpoint; it, run.minutes,
+  finetune.checkpoint and finetune.dataset are filled once the Hugging Face repos exist. The recipe trains
+  unsloth/gpt-oss-20b-BF16, a bf16 copy of openai/gpt-oss-20b, on 1x B200 with FlashAttention-4 and live attention
+  sinks (reset_sinks false), so training matches how the model is served. The rows: evaluate --split train --limit
+  3000 --n 3 --keep-special-tokens --max-tokens 16384 --max-model-len 20480 on the base model, then rejection_rows.py
+  with its defaults: 3,888 rows from 2,360 of the 3,000 tasks. Without its reasoning (analysis channel left empty)
+  the base model scores 0.020 on test-ood, so the baseline above is the stronger one.
+limitations: >-     # free form: where it does not help, what it costs, what you did not test
+  Xor and the compose family barely move (xor 0.345 to 0.380, compose 0.378 to 0.415 on test-ood): the train
+  rows hold few correct compose answers, because the base model rarely solves them. Answers get longer, and more of
+  them reach the 16,384-token limit (123 to 176 of 1,800 on test-ood), where they score nothing. Verified best-of-3
+  on test-id is flat (0.851 to 0.849): the gain there comes from fewer bad samples, not better best ones. General
+  ability (GSM8K, MMLU) was not measured for this model. The same rows do not transfer: Qwen3-4B trained on them
+  scores 0.279 on test-ood. Only one base model was tested.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
