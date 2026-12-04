@@ -15,9 +15,12 @@ from huggingface_hub import HfApi
 
 from scripts.environments.weight_programming.evaluate import generate_remotely
 from scripts.environments.weight_programming.generation import (
+    CHUNKS_DIR,
+    DEFAULT_CHUNK_SIZE,
     generate_answers,
     model_slug,
     read_answer_files,
+    validate_chunk_size,
     write_answer_files,
 )
 
@@ -178,6 +181,12 @@ def main() -> None:
     parser.add_argument("--model", help="hub id or local path to generate with")
     parser.add_argument("--answers", type=Path, help="score the answer files in this directory instead of generating")
     parser.add_argument("--modal", action="store_true", help="generate on Modal instead of with local vLLM")
+    parser.add_argument(
+        "--chunk-size",
+        type=int,
+        default=DEFAULT_CHUNK_SIZE,
+        help="records per parallel Modal container (with --modal); each chunk has its own 2-hour limit",
+    )
     parser.add_argument("--write-manifest", action="store_true", help="repin forgetting_manifest.json and exit")
     parser.add_argument("--n", type=int, default=3)
     parser.add_argument("--temperature", type=float, default=0.7)
@@ -189,6 +198,7 @@ def main() -> None:
         "--chat-template", type=Path, help="jinja file replacing the model's chat template; use a fresh --out for it"
     )
     args = parser.parse_args()
+    validate_chunk_size(args.chunk_size)
     if args.write_manifest:
         revisions = {name: HfApi().dataset_info(source["dataset"]).sha for name, source in SOURCES.items()}
         MANIFEST_PATH.write_text(json.dumps(build_manifest(revisions), indent=2, sort_keys=True) + "\n")
@@ -217,7 +227,11 @@ def main() -> None:
             "max_model_len": args.max_model_len,
             "chat_template": args.chat_template.read_text() if args.chat_template else None,
         }
-        rows = generate_remotely(arguments) if args.modal else generate_answers(**arguments)
+        rows = (
+            generate_remotely(arguments, args.chunk_size, args.out / CHUNKS_DIR)
+            if args.modal
+            else generate_answers(**arguments)
+        )
         slug = model_slug(args.model)
         write_answer_files(args.out, slug, {SPLIT_NAME: records}, rows, args.n)
         samples = read_answer_files(args.out, SPLIT_NAME, slug)

@@ -13,10 +13,13 @@ import numpy as np
 
 from scripts.environments.weight_programming.baselines import summarize
 from scripts.environments.weight_programming.generation import (
+    CHUNKS_DIR,
+    DEFAULT_CHUNK_SIZE,
     generate_answers,
     load_split_records,
     model_slug,
     read_answer_files,
+    validate_chunk_size,
     write_answer_files,
 )
 from scripts.environments.weight_programming.splits import write_splits
@@ -96,14 +99,15 @@ def ensure_splits(splits: Path, names: list[str]) -> None:
     write_splits(splits)
 
 
-def generate_remotely(arguments: dict) -> list[dict]:
-    """Run the Modal generator for ``arguments`` (the ``generate_answers`` keywords), which need not have vLLM here."""
+def generate_remotely(arguments: dict, chunk_size: int, cache_dir: Path) -> list[dict]:
+    """Run the Modal generator for ``arguments`` (the ``generate_answers`` keywords) in chunks of ``chunk_size``
+    records, cached in ``cache_dir``, which need not have vLLM here."""
     import modal  # noqa: PLC0415
 
-    from scripts.environments.weight_programming.modal_generate import app, generate  # noqa: PLC0415
+    from scripts.environments.weight_programming.modal_generate import app, generate_chunked  # noqa: PLC0415
 
     with modal.enable_output(), app.run():
-        return generate.remote(**arguments)
+        return generate_chunked(arguments, chunk_size, cache_dir)
 
 
 def main() -> None:
@@ -116,6 +120,12 @@ def main() -> None:
     parser.add_argument("--model", help="hub id or local path to generate with")
     parser.add_argument("--answers", type=Path, help="score the answer files in this directory instead of generating")
     parser.add_argument("--modal", action="store_true", help="generate on Modal instead of with local vLLM")
+    parser.add_argument(
+        "--chunk-size",
+        type=int,
+        default=DEFAULT_CHUNK_SIZE,
+        help="records per parallel Modal container (with --modal); each chunk has its own 2-hour limit",
+    )
     parser.add_argument("--n", type=int, default=3)
     parser.add_argument("--temperature", type=float, default=0.7)
     parser.add_argument("--top-p", type=float, default=0.95)
@@ -132,6 +142,7 @@ def main() -> None:
         help="keep special tokens (gpt-oss's channel markers) in the answer files, as rejection_rows needs",
     )
     args = parser.parse_args()
+    validate_chunk_size(args.chunk_size)
     if (args.answers is None) == (args.model is None):
         parser.error("give exactly one of --model (generate) and --answers (score files on disk)")
 
@@ -158,7 +169,11 @@ def main() -> None:
             "chat_template": args.chat_template.read_text() if args.chat_template else None,
             "skip_special_tokens": not args.keep_special_tokens,
         }
-        rows = generate_remotely(arguments) if args.modal else generate_answers(**arguments)
+        rows = (
+            generate_remotely(arguments, args.chunk_size, args.out / CHUNKS_DIR)
+            if args.modal
+            else generate_answers(**arguments)
+        )
         slug = model_slug(args.model)
         write_answer_files(args.out, slug, records_by_split, rows, args.n)
         answers_by_split = {name: read_answer_files(args.out, name, slug) for name in names}
