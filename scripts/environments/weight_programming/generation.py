@@ -18,15 +18,24 @@ def generate_answers(
     max_model_len: int,
     on_model_loaded: Callable[[], None] | None = None,
     chat_template: str | None = None,
+    skip_special_tokens: bool = True,
 ) -> list[dict]:
     """Chat every record's prompt ``n`` times; one row per record and sample with its response and finish reason.
-    ``chat_template`` (jinja text) replaces the tokenizer's own, e.g. to prompt a reasoning model without reasoning."""
+    ``chat_template`` (jinja text) replaces the tokenizer's own, e.g. to prompt a reasoning model without reasoning;
+    ``skip_special_tokens=False`` keeps markers such as gpt-oss's channel tokens in the response text."""
     from vllm import LLM, SamplingParams  # noqa: PLC0415
 
     llm = LLM(model=model, max_model_len=max_model_len, seed=seed)
     if on_model_loaded is not None:
         on_model_loaded()
-    sampling = SamplingParams(n=n, temperature=temperature, top_p=top_p, max_tokens=max_tokens, seed=seed)
+    sampling = SamplingParams(
+        n=n,
+        temperature=temperature,
+        top_p=top_p,
+        max_tokens=max_tokens,
+        seed=seed,
+        skip_special_tokens=skip_special_tokens,
+    )
     conversations = [
         [{"role": "system", "content": system_prompt}, {"role": "user", "content": record["prompt"]}]
         for record in records
