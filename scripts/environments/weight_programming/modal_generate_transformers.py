@@ -118,8 +118,8 @@ def main(
     max_tokens: int = 4096,
     seed: int = 0,
     limit: int = 0,
-    chunk_size: int = 100,
-    batch_size: int = 96,
+    chunk_size: int = 80,
+    batch_size: int = 40,  # eager attention: prefill scores of ~1.4k-token prompts outgrow an H200 near 100
 ) -> None:
     by_split = load_split_records(Path(splits), split.split(","), limit)
     arguments = {
