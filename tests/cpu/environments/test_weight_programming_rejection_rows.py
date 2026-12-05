@@ -41,6 +41,40 @@ def test_anything_but_one_analysis_then_one_final_does_not_split(response):
     assert rejection_rows.split_harmony_turn(response) is None
 
 
+def _inkling_turn(thinking: str, text: str, stop: str = "<|end_message|>") -> str:
+    return f"<|content_thinking|>{thinking}<|end_message|><|message_model|><|content_text|>{text}{stop}"
+
+
+@pytest.mark.parametrize("opening", ["<|message_model|>", ""])
+@pytest.mark.parametrize("stop", ["<|end_message|>", ""])
+def test_a_served_inkling_message_splits_into_thinking_and_text(opening, stop):
+    response = opening + _inkling_turn(" Think. ", " Answer. ", stop)
+    assert rejection_rows.split_inkling_turn(response) == ("Think.", "Answer.")
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        "Think.Answer.",
+        "<|content_text|>Answer.<|end_message|>",
+        _inkling_turn("a", "b").replace("<|message_model|>", "", 1),
+        "<|content_thinking|>a<|end_message|><|message_model|>" + _inkling_turn("b", "c"),
+    ],
+)
+def test_anything_but_one_thinking_then_one_text_segment_does_not_split(response):
+    assert rejection_rows.split_inkling_turn(response) is None
+
+
+def test_inkling_rows_carry_the_thinking_where_its_template_reads_it():
+    record = build_split("train", 1)[0]
+    samples = [{record["id"]: _inkling_turn("reason", _oracle(record))}]
+    rows, _ = rejection_rows.build_rejection_rows(
+        [record], samples, 1, 10**6, turn_format=rejection_rows.TURN_FORMATS["inkling"]
+    )
+    assistant = rows[0]["messages"][-1]
+    assert assistant == {"role": "assistant", "content": _oracle(record), "reasoning_content": "reason"}
+
+
 def test_rows_keep_the_first_correct_samples_and_count_each_skip():
     records = build_split("train", 3)
     first, second, third = records

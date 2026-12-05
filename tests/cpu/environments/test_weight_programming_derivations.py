@@ -10,23 +10,30 @@ from dataclasses import replace
 import pytest
 
 from scripts.environments.weight_programming.derivations import (
+    COMPOSE_STEPS,
     HELD_OUT_OPS,
     OP_UNITS,
     build_derivation,
     build_derived_weights,
     build_row,
+    build_swapped_records,
     format_weights,
     parse_kernel_blocks,
     reject_overlap,
     select_records,
+    swap_and_not,
     verify_kernel_blocks,
 )
 from scripts.environments.weight_programming.splits import build_split
 from scripts.environments.weight_programming.tasks import (
     COMPOSE_OPS,
+    OP_TEXT,
     SYSTEM_PROMPT,
     TaskSpec,
+    build_eval_set,
     build_oracle_weights,
+    compose_op_value,
+    label_image,
     score_response,
 )
 from scripts.environments.weight_programming.tiny_cnn import validate_weights
@@ -99,6 +106,63 @@ def test_compose_ops_use_the_documented_hidden_rows():
         weights = build_derived_weights(spec)
         assert (weights["hid_w"], weights["hid_b"], weights["out_w"][1]) == (hid_w, hid_b, out_row), op
         assert weights["out_w"][0] == [0, 0] and weights["out_b"] == [0.5, 0]
+
+
+def _compose_record(op):
+    record = next(r for r in build_split("train", count=200) if r["family"] == "compose")
+    task = json.loads(record["task"])
+    return {**record, "task": json.dumps({**task, "params": {**task["params"], "op": op}})}
+
+
+def _assistant(record, **kwargs):
+    return build_row(record, "derivation", **kwargs)["messages"][2]["content"]
+
+
+@pytest.mark.parametrize("op", sorted(OP_UNITS))
+def test_truth_table_rows_write_the_named_weights_and_score_full_reward(op):
+    record = _compose_record(op)
+    named, table = _assistant(record), _assistant(record, compose_steps="truth-table")
+    assert _json_block(table) == _json_block(named)
+    assert score_response(TaskSpec.from_json(record["task"]), table)["reward"] == 1.0
+    spec = TaskSpec.from_json(record["task"])
+    assert build_derived_weights(spec, "truth-table") == build_derived_weights(spec)
+
+
+def test_a_held_out_xor_truth_table_row_scores_full_reward():
+    record = _compose_record("xor")
+    row = build_row(record, "derivation", allow_held_out=True, compose_steps="truth-table")
+    assistant = row["messages"][2]["content"]
+    assert score_response(TaskSpec.from_json(record["task"]), assistant)["reward"] == 1.0
+    weights = build_derived_weights(TaskSpec.from_json(record["task"]), "truth-table")
+    assert (weights["hid_w"], weights["hid_b"], weights["out_w"][1]) == ([[-1, 1], [1, -1]], [0, 0], [1, 1])
+    with pytest.raises(ValueError, match="held out"):
+        build_row(record, "derivation", compose_steps="truth-table")
+
+
+@pytest.mark.parametrize("op", sorted(COMPOSE_OPS))
+def test_truth_table_lines_give_each_case_its_class(op):
+    record = _compose_record(op)
+    text = _assistant(record, allow_held_out=True, compose_steps="truth-table")
+    assert f'The rule is "{OP_TEXT[op]}".' in text
+    for fa, fb in itertools.product((0, 1), repeat=2):
+        expected = int(compose_op_value(op, bool(fa), bool(fb)))
+        assert re.search(rf"^\({fa}, {fb}\): [^\n]*, class {expected}\.$", text, re.MULTILINE), (op, fa, fb)
+        assert f"fA={fa}, fB={fb}: " in text
+        assert re.search(rf"^fA={fa}, fB={fb}: [^\n]*so class {expected}, as the table says\.$", text, re.MULTILINE)
+    ones = ", ".join(f"({fa}, {fb})" for fa, fb in itertools.product((0, 1), repeat=2) if compose_op_value(op, fa, fb))
+    assert f"Class-1 cases: {ones}." in text
+
+
+def test_the_default_style_is_the_named_one(by_family):
+    record = _compose_record("and")
+    named = _assistant(record)
+    assert named == _assistant(record, compose_steps="named")
+    assert 'The rule is "A and B", one conjunction.' in named
+    assert "Check all four cases:" in named
+    assert "truth table" not in named and "as the table says" not in named
+    assert COMPOSE_STEPS == ("named", "truth-table")
+    with pytest.raises(ValueError, match="compose_steps"):
+        _assistant(record, compose_steps="other")
 
 
 def test_the_derivation_quotes_the_legend_and_never_names_a_held_out_idea(by_family):
@@ -193,6 +257,70 @@ def test_json_only_refuses_a_held_out_family(by_family):
     record = {**record, "task": json.dumps({**json.loads(record["task"]), "family": "dark_motif"})}
     with pytest.raises(ValueError, match="held out"):
         build_row(record, "json-only")
+
+
+def _train_records():
+    return build_split("train", count=400)
+
+
+def _and_not_record():
+    return next(
+        r for r in _train_records() if r["family"] == "compose" and json.loads(r["task"])["params"]["op"] == "and_not"
+    )
+
+
+def test_the_new_op_is_worded_and_valued_as_b_and_not_a():
+    assert OP_TEXT["b_and_not_a"] == "B appears and A does not"
+    assert "b_and_not_a" not in COMPOSE_OPS
+    values = {
+        (a, b): compose_op_value("b_and_not_a", bool(a), bool(b)) for a, b in itertools.product((0, 1), repeat=2)
+    }
+    assert values == {(0, 0): False, (0, 1): True, (1, 0): False, (1, 1): False}
+
+
+def test_a_swapped_row_is_the_same_task_with_a_and_b_renamed():
+    record = _and_not_record()
+    swapped = swap_and_not(record, 1.0)
+    old, new = TaskSpec.from_json(record["task"]), TaskSpec.from_json(swapped["task"])
+    assert (new.params["a"], new.params["b"], new.params["op"]) == (old.params["b"], old.params["a"], "b_and_not_a")
+    assert new.arch == old.arch and (new.family, new.axis) == (old.family, old.axis)
+    assert "B appears and A does not" in swapped["prompt"] and "B appears and A does not" not in record["prompt"]
+    assert swapped["prompt"] != record["prompt"]
+    assert (swapped["id"], swapped["family"], swapped["axis"]) == (record["id"], record["family"], record["axis"])
+    row = build_row(swapped, "derivation", compose_steps="truth-table")
+    assert row["messages"][1]["content"] == swapped["prompt"]
+    assistant = row["messages"][2]["content"]
+    assert score_response(new, assistant)["reward"] == 1.0
+    weights = build_derived_weights(new, "truth-table")
+    assert (weights["hid_w"], weights["hid_b"]) == ([[-1, 1], [0, 0]], [0, 0])
+    assert re.search(r"^\(0, 1\): B appears and A does not; the rule holds, class 1\.$", assistant, re.MULTILINE)
+    assert (
+        score_response(new, f"```json\n{format_weights(json.loads(swapped['oracle_weights']))}\n```")["reward"] == 1.0
+    )
+
+
+def test_a_swapped_spec_has_balanced_correctly_labelled_hidden_images():
+    new = TaskSpec.from_json(swap_and_not(_and_not_record(), 1.0)["task"])
+    images, labels = build_eval_set(new, 64)
+    assert labels.sum() == 32
+    assert all(label_image(new, image) == label for image, label in zip(images, labels, strict=True))
+
+
+def test_the_swap_draw_is_per_id_stable_and_touches_only_and_not_records():
+    records = _train_records()
+    first = build_swapped_records(records, 0.5, "truth-table")
+    assert first == build_swapped_records(records, 0.5, "truth-table")
+    changed = [a["id"] for a, b in zip(records, first, strict=True) if a != b]
+    and_not = [r["id"] for r in records if json.loads(r["task"]).get("params", {}).get("op") == "and_not"]
+    assert changed and set(changed) < set(and_not)
+    assert 0.2 < len(changed) / len(and_not) < 0.8
+    assert build_swapped_records(records, 0.0, "named") == records
+    assert build_swapped_records(records, 0.0, "truth-table") == records
+
+
+def test_swapping_with_the_named_style_is_refused():
+    with pytest.raises(ValueError, match="truth-table"):
+        build_swapped_records(_train_records(), 0.5, "named")
 
 
 if __name__ == "__main__":
