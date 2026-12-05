@@ -7,6 +7,7 @@ import argparse
 import json
 import random
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import NamedTuple
 
@@ -21,6 +22,7 @@ from scripts.environments.weight_programming.tasks import (
     build_legend,
     build_mask,
     build_oracle_weights,
+    build_prompt,
     compose_op_value,
     score_response,
 )
@@ -364,6 +366,29 @@ def _compose(spec: TaskSpec, rng: random.Random, weights: dict, compose_steps: s
     return lines
 
 
+def swap_and_not(record: dict, fraction: float) -> dict:
+    """``record`` re-rendered as the same task with patterns A and B renamed and the rule "B appears and A does not",
+    when it is an and_not record and its per-id draw falls under ``fraction``; every other record comes back as is."""
+    spec = TaskSpec.from_json(record["task"])
+    if spec.params.get("op") != "and_not" or random.Random(f"swap-and-not:{record['id']}").random() >= fraction:
+        return record
+    swapped = replace(spec, params={**spec.params, "a": spec.params["b"], "b": spec.params["a"], "op": "b_and_not_a"})
+    return {
+        **record,
+        "prompt": build_prompt(swapped),
+        "task": swapped.to_json(),
+        "oracle_weights": json.dumps(build_oracle_weights(swapped)),
+    }
+
+
+def build_swapped_records(records: list[dict], fraction: float, compose_steps: str) -> list[dict]:
+    """``records`` with a ``fraction`` of the and_not ones swapped; raises when ``fraction`` is positive and
+    ``compose_steps`` is not ``truth-table``, the only style with a unit for the case (0, 1)."""
+    if fraction and compose_steps != "truth-table":
+        raise ValueError(f"swapping and_not records needs compose_steps 'truth-table', not {compose_steps!r}")
+    return [swap_and_not(record, fraction) for record in records]
+
+
 def reject_held_out(spec: TaskSpec) -> None:
     if spec.family in HELD_OUT_FAMILIES or spec.params.get("op") in HELD_OUT_OPS:
         raise ValueError(
@@ -517,10 +542,17 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--per-family", type=int, default=None)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--swap-and-not-fraction",
+        type=float,
+        default=0.0,
+        help="share of and_not records re-rendered with A and B swapped and the rule 'B appears and A does not'",
+    )
     parser.add_argument("--allow-ood", action="store_true", help="derive held-out families too; never used for SFT")
     args = parser.parse_args()
 
     records = select_records(_read_split(args.splits, "train"), args.per_family, args.limit, args.seed)
+    records = build_swapped_records(records, args.swap_and_not_fraction, args.compose_steps)
     rows = [build_row(record, args.mode, args.allow_ood, compose_steps=args.compose_steps) for record in records]
     other_prompts = read_other_prompts(args.splits, "train")
     reject_overlap(rows, other_prompts)

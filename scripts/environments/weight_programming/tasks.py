@@ -55,8 +55,10 @@ OP_TEXT = {
     "and": "both A and B appear",
     "or": "A appears, or B appears, or both",
     "and_not": "A appears and B does not",
+    "b_and_not_a": "B appears and A does not",
     "xor": "exactly one of A and B appears",
 }
+_COMPOSE_OUT_ROW = {"and_not": [1.0, -1.0], "b_and_not_a": [-1.0, 1.0]}
 _TEMPLATES = {
     "line": (
         "Output class 1 if the image contains {length} or more consecutive lit pixels arranged {orientation}, else 0.",
@@ -213,6 +215,7 @@ def compose_op_value(op: str, found_a: bool, found_b: bool) -> bool:
             "and": found_a and found_b,
             "or": found_a or found_b,
             "and_not": found_a and not found_b,
+            "b_and_not_a": found_b and not found_a,
             "xor": found_a != found_b,
         }[op]
     )
@@ -374,7 +377,7 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
         "conv_b": [f[1] for f in filters],
         "hid_w": [[1.0, -1.0], [-1.0, 1.0]] if op == "xor" else [[1.0, 0.0], [0.0, 1.0]],
         "hid_b": [0.0, 0.0],
-        "out_w": [[0.0, 0.0], [1.0, -1.0] if op == "and_not" else [1.0, 1.0]],
+        "out_w": [[0.0, 0.0], _COMPOSE_OUT_ROW.get(op, [1.0, 1.0])],
         "out_b": [1.5 if op == "and" else 0.5, 0.0],
     }
 
