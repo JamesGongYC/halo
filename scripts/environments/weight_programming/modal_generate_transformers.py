@@ -78,12 +78,16 @@ def generate(
         )
         for record in records
     ]
-    jobs = sorted(((index, sample) for index in range(len(records)) for sample in range(n)), key=lambda j: len(texts[j[0]]))
+    jobs = sorted(
+        ((index, sample) for index in range(len(records)) for sample in range(n)), key=lambda j: len(texts[j[0]])
+    )
     rows = []
     started = time.monotonic()
     for start in range(0, len(jobs), batch_size):
         batch = jobs[start : start + batch_size]
-        encoded = tokenizer([texts[index] for index, _ in batch], return_tensors="pt", padding=True, add_special_tokens=False)
+        encoded = tokenizer(
+            [texts[index] for index, _ in batch], return_tensors="pt", padding=True, add_special_tokens=False
+        )
         encoded = encoded.to("cuda")
         with torch.no_grad():
             output = network.generate(
