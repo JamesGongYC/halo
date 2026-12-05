@@ -22,10 +22,10 @@ HARMONY_TURN = re.compile(
     r"<\|start\|>assistant<\|channel\|>final<\|message\|>(?P<final>.*?)(?:<\|return\|>)?$",
     re.DOTALL,
 )
-# A served Inkling model message after the generation prompt's <|message_model|>: a thinking segment, then the text
+# A served Inkling model message (vLLM may echo its opening <|message_model|>): a thinking segment, then the text
 # segment; the closing marker and stop token may be cut from the text.
 INKLING_TURN = re.compile(
-    r"^<\|content_thinking\|>(?P<analysis>.*?)<\|end_message\|>"
+    r"^(?:<\|message_model\|>)?<\|content_thinking\|>(?P<analysis>.*?)<\|end_message\|>"
     r"<\|message_model\|><\|content_text\|>(?P<final>.*?)(?:<\|end_message\|>)?(?:<\|[a-z_]+\|>)?$",
     re.DOTALL,
 )

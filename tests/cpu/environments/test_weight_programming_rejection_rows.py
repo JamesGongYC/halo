@@ -45,9 +45,11 @@ def _inkling_turn(thinking: str, text: str, stop: str = "<|end_message|>") -> st
     return f"<|content_thinking|>{thinking}<|end_message|><|message_model|><|content_text|>{text}{stop}"
 
 
+@pytest.mark.parametrize("opening", ["<|message_model|>", ""])
 @pytest.mark.parametrize("stop", ["<|end_message|>", ""])
-def test_a_served_inkling_message_splits_into_thinking_and_text(stop):
-    assert rejection_rows.split_inkling_turn(_inkling_turn(" Think. ", " Answer. ", stop)) == ("Think.", "Answer.")
+def test_a_served_inkling_message_splits_into_thinking_and_text(opening, stop):
+    response = opening + _inkling_turn(" Think. ", " Answer. ", stop)
+    assert rejection_rows.split_inkling_turn(response) == ("Think.", "Answer.")
 
 
 @pytest.mark.parametrize(
