@@ -150,6 +150,12 @@ def test_row_lines_with_one_kernel_cell_unlike_the_json_differ_from_the_reasonin
     assert (row["reasoning"], row["weights"]) == ("cells_off", "differs_from_reasoning")
 
 
+def test_a_malformed_kernel_entry_in_a_row_line_does_not_raise_and_the_other_cells_are_read():
+    response = _rows("-2, 2, -2", "2, -2, ", "-2, 2, -2") + "\n" + _json_block()
+    row = dark_motif_report.build_row(RECORD, response)
+    assert (row["reasoning"], row["cells_off_by"], row["weights"]) == ("cells_off", 1, "differs_from_reasoning")
+
+
 def _write_answers(directory, slug, responses):
     directory.mkdir(exist_ok=True)
     rows = [{"id": "dm-0", "sample": k, "response": r, "finish_reason": "stop", "completion_tokens": 1}

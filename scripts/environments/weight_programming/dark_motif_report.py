@@ -38,6 +38,7 @@ FORMATS = (
     ),
 )
 CELL = re.compile(r"\((\d+), (\d+)\)")
+NUMBER = re.compile(r"[-+]?\d+(?:\.\d+)?")
 ROW_LINE = re.compile(r"Row (\d+) of [^\n]*?the kernel row is \[([^\]\n]*)\]")
 
 
@@ -55,7 +56,7 @@ def _row_line_cells(response: str, kernel: int) -> tuple[frozenset, frozenset] |
         return None
     positive, negative = set(), set()
     for r, numbers in first_line.items():
-        for c, number in enumerate(numbers.split(",")):
+        for c, number in enumerate(NUMBER.findall(numbers)):
             if r < kernel and c < kernel and float(number) != 0:
                 (positive if float(number) > 0 else negative).add((r, c))
     return frozenset(positive), frozenset(negative)
