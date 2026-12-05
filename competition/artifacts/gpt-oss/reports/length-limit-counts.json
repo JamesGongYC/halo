@@ -70,5 +70,19 @@
       "answers": 1800,
       "length_limit": 783
     }
+  },
+  "rft-soup": {
+    "val": {
+      "answers": 900,
+      "length_limit": 49
+    },
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 98
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 177
+    }
   }
 }
