@@ -132,6 +132,7 @@ def main(
     limit: int = 0,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     engine: str = "vllm",
+    keep_special_tokens: bool = False,
 ) -> None:
     if engine not in GENERATORS:
         raise ValueError(f"--engine must be one of {sorted(GENERATORS)}, got {engine!r}")
@@ -149,6 +150,7 @@ def main(
         "seed": seed,
         "max_model_len": max_model_len,
         "engine": engine,
+        "skip_special_tokens": not keep_special_tokens,
     }
     rows = generate_chunked(arguments, chunk_size, Path(out) / CHUNKS_DIR)
     write_answer_files(Path(out), model_slug(model), by_split, rows, n)
