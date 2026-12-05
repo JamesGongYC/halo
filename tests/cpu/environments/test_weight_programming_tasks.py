@@ -20,8 +20,10 @@ from scripts.environments.weight_programming.splits import (
 )
 from scripts.environments.weight_programming.tasks import (
     FAMILIES,
+    Symbols,
     TaskSpec,
     build_eval_set,
+    build_legend,
     build_oracle_weights,
     build_prompt,
     implies,
@@ -197,6 +199,83 @@ def test_write_splits_reproduces_the_pinned_hashes(tmp_path):
     assert sorted(path.name for path in tmp_path.iterdir()) == sorted(f"{split}.jsonl" for split in SPLITS)
     for split in SPLITS:
         assert hashlib.sha256((tmp_path / f"{split}.jsonl").read_bytes()).hexdigest() == pinned[split]["sha256"]
+
+
+# sha256 over the prompts of one train spec per family (dark_motif from test-ood) in all four templates,
+# taken before ``Symbols`` existed.
+_PRE_SYMBOLS_PROMPT_DIGEST = "9e703791ce366e1c808178deaaf9a9b85bd9e838965539df5d5e14dec09336d9"
+
+
+def _first_spec(family: str, split: str = "train", **fields) -> TaskSpec:
+    spec = next(s for s in _tasks(split, 400, seed=3) if s.family == family and s.n_examples)
+    return replace(spec, **fields)
+
+
+def _stencil_and_grid_rows(prompt: str, spec: TaskSpec) -> list[str]:
+    return [line for line in prompt.splitlines() if " " not in line and len(line) in (3, spec.arch.size)]
+
+
+def test_the_default_prompt_of_every_family_and_template_is_byte_identical_to_the_one_before_symbols():
+    digest = hashlib.sha256()
+    for family in FAMILIES:
+        base = _first_spec(family, "test-ood" if family == "dark_motif" else "train")
+        for template in range(4):
+            digest.update(build_prompt(replace(base, template=template)).encode())
+    assert digest.hexdigest() == _PRE_SYMBOLS_PROMPT_DIGEST
+
+
+@pytest.mark.parametrize("family", ["line", "motif", "count", "compose"])
+def test_the_default_symbols_draw_the_standard_prompt(family):
+    spec = _first_spec(family)
+    assert build_prompt(spec, Symbols()) == build_prompt(spec)
+    assert "Grids show '#' for 1 and '.' for 0." in build_prompt(spec)
+
+
+@pytest.mark.parametrize(
+    ("template", "wording"),
+    [
+        (0, "appears anywhere in the image exactly ('#' on, '.' off), else 0."),
+        (1, "It counts only where every '#' pixel is on and every '.' pixel is off."),
+        (2, "(# = on, . = off). Label 0"),
+        (3, "(lit where '#', dark where '.'); otherwise say no."),
+    ],
+)
+def test_the_motif_templates_keep_their_standard_wording(template, wording):
+    assert wording in build_prompt(_first_spec("motif", template=template))
+
+
+@pytest.mark.parametrize("off_first", [False, True])
+@pytest.mark.parametrize("symbols", [("*", "_"), ("1", "0"), ("@", "-")])
+@pytest.mark.parametrize("family", ["line", "motif", "count", "compose"])
+@pytest.mark.parametrize("template", range(4))
+def test_a_redrawn_prompt_shows_only_the_chosen_symbols(family, template, symbols, off_first):
+    spec = _first_spec(family, template=template)
+    chosen = Symbols(*symbols, off_first=off_first)
+    plain, prompt = build_prompt(spec), build_prompt(spec, chosen)
+    cells = _stencil_and_grid_rows(prompt, spec)
+    assert len(cells) == len(_stencil_and_grid_rows(plain, spec)) > 0
+    assert set("".join(cells)) <= set(symbols)
+    assert "#" not in prompt and chosen.legend() in prompt
+    assert chosen.legend() == build_legend(spec, chosen)
+    undo = str.maketrans({chosen.on: "#", chosen.off: "."})
+    assert [row.translate(undo) for row in cells] == _stencil_and_grid_rows(plain, spec)
+    if off_first:
+        assert prompt.index(f"'{chosen.off}' for 0") < prompt.index(f"'{chosen.on}' for 1")
+
+
+@pytest.mark.parametrize("family", ["color", "dark_motif"])
+def test_symbols_are_refused_for_color_and_dark_motif(family):
+    spec = _first_spec(family, "test-ood" if family == "dark_motif" else "train")
+    with pytest.raises(ValueError, match=family):
+        build_prompt(spec, Symbols("1", "0"))
+    with pytest.raises(ValueError, match=family):
+        build_legend(spec, Symbols())
+
+
+@pytest.mark.parametrize("on_off", [("#", "#"), ("ab", "."), ("'", "."), (" ", "."), ("|", ".")])
+def test_symbols_must_be_two_distinct_visible_characters(on_off):
+    with pytest.raises(ValueError):
+        Symbols(*on_off)
 
 
 if __name__ == "__main__":
