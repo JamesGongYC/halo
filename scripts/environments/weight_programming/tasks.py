@@ -57,8 +57,19 @@ OP_TEXT = {
     "and_not": "A appears and B does not",
     "b_and_not_a": "B appears and A does not",
     "xor": "exactly one of A and B appears",
+    "nor": "neither A nor B appears",
+    "xnor": "A and B both appear, or neither does",
 }
-_COMPOSE_OUT_ROW = {"and_not": [1.0, -1.0], "b_and_not_a": [-1.0, 1.0]}
+# Per compose rule, the oracle's hidden layer and readout: (hid_w, hid_b, out_w row 1, out_b of class 0).
+_COMPOSE_READOUT = {
+    "and": ([[1.0, 0.0], [0.0, 1.0]], [0.0, 0.0], [1.0, 1.0], 1.5),
+    "or": ([[1.0, 0.0], [0.0, 1.0]], [0.0, 0.0], [1.0, 1.0], 0.5),
+    "and_not": ([[1.0, 0.0], [0.0, 1.0]], [0.0, 0.0], [1.0, -1.0], 0.5),
+    "b_and_not_a": ([[1.0, 0.0], [0.0, 1.0]], [0.0, 0.0], [-1.0, 1.0], 0.5),
+    "xor": ([[1.0, -1.0], [-1.0, 1.0]], [0.0, 0.0], [1.0, 1.0], 0.5),
+    "nor": ([[-1.0, -1.0], [0.0, 0.0]], [1.0, 0.0], [1.0, 0.0], 0.5),
+    "xnor": ([[-1.0, -1.0], [1.0, 1.0]], [1.0, -1.0], [1.0, 1.0], 0.5),
+}
 _TEMPLATES = {
     "line": (
         "Output class 1 if the image contains {length} or more consecutive lit pixels arranged {orientation}, else 0.",
@@ -66,6 +77,8 @@ _TEMPLATES = {
         "Label 1 = there is a straight segment of at least {length} lit pixels {orientation}. Label 0 = there is not.",
         "Your network should fire whenever {length} adjacent bright cells line up {orientation}; any other image "
         "is a no.",
+        "Answer 1 when you can find {length} lit cells in an unbroken row running {orientation}, and 0 when you "
+        "cannot.",
     ),
     "motif": (
         "Output class 1 if the 3x3 pattern below appears anywhere in the image exactly ('{on}' on, '{off}' off), else 0.",
@@ -74,12 +87,15 @@ _TEMPLATES = {
         "Label 1 = an exact copy of this 3x3 pattern is in the image ({on} = on, {off} = off). Label 0 = no exact copy.",
         "Say yes when the image holds this exact 3x3 stencil somewhere (lit where '{on}', dark where '{off}'); otherwise "
         "say no.",
+        "Somewhere in the image, does a 3x3 window match the stencil below cell for cell ('{on}' lit, '{off}' "
+        "unlit)? Answer 1 for a match and 0 for none.",
     ),
     "count": (
         "Output class 1 if more than {n} pixels are on, else 0.",
         "Build a counter: class 1 when the number of lit pixels exceeds {n}; otherwise class 0.",
         "Label 1 = strictly more than {n} pixels are 1. Label 0 = {n} or fewer.",
         "Your network should say yes once the image has at least {n_plus_one} bright pixels, and no below that.",
+        "Tally the lit cells. If the tally goes past {n}, answer 1; if it stays at {n} or under, answer 0.",
     ),
     "color": (
         "Every lit pixel is pure red, green or blue. Output class 1 if there are more {a} pixels than {b} pixels, "
@@ -89,12 +105,15 @@ _TEMPLATES = {
         "Label 1 = count({a}) > count({b}). Label 0 = count({a}) <= count({b}). Each lit pixel has exactly one color.",
         "Each colored cell is exactly one of red, green or blue. Say yes only when {a} cells strictly outnumber "
         "{b} cells.",
+        "Compare two tallies, the {a} cells and the {b} cells (every lit cell has one of the three colors). Answer "
+        "1 only if the {a} tally is the larger one; an equal tally is 0.",
     ),
     "compose": (
         "Patterns A and B are described below. Output class 1 if {op}, else 0.",
         "Build a detector for two patterns, A and B (below). Class 1 when {op}; otherwise class 0.",
         "Label 1 = {op} (A and B below). Label 0 = otherwise.",
         "Two features, A and B, are defined below. Your network should say yes exactly when {op}.",
+        "Look for the two shapes A and B given below. Answer 1 in the case where {op}, and 0 in every other case.",
     ),
     "dark_motif": (
         "The image is light (1) with some dark (0) pixels. Output class 1 if the 3x3 pattern below appears "
@@ -104,6 +123,8 @@ _TEMPLATES = {
         "Polarity is inverted: 1 = light, 0 = dark. Label 1 = an exact copy of this pattern (# = dark, . = light) "
         "is in the image.",
         "On a bright canvas, say yes when this exact 3x3 stencil appears in dark ink ('#' dark, '.' bright).",
+        "The canvas is mostly 1s with a few 0s. Answer 1 if some 3x3 window matches the stencil below, '#' being "
+        "a 0 cell and '.' a 1 cell, and 0 otherwise.",
     ),
 }
 
@@ -243,6 +264,8 @@ def compose_op_value(op: str, found_a: bool, found_b: bool) -> bool:
             "and_not": found_a and not found_b,
             "b_and_not_a": found_b and not found_a,
             "xor": found_a != found_b,
+            "nor": not found_a and not found_b,
+            "xnor": found_a == found_b,
         }[op]
     )
 
@@ -397,14 +420,14 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
             "out_b": [0.0, -0.5],
         }
     filters = [_matched_filter(build_mask(p, k)) for p in _primitives(spec)]
-    op = params["op"]
+    hid_w, hid_b, out_row, out_b = _COMPOSE_READOUT[params["op"]]
     return {
         "conv_w": [[f[0].tolist()] for f in filters],
         "conv_b": [f[1] for f in filters],
-        "hid_w": [[1.0, -1.0], [-1.0, 1.0]] if op == "xor" else [[1.0, 0.0], [0.0, 1.0]],
-        "hid_b": [0.0, 0.0],
-        "out_w": [[0.0, 0.0], _COMPOSE_OUT_ROW.get(op, [1.0, 1.0])],
-        "out_b": [1.5 if op == "and" else 0.5, 0.0],
+        "hid_w": [list(row) for row in hid_w],
+        "hid_b": list(hid_b),
+        "out_w": [[0.0, 0.0], list(out_row)],
+        "out_b": [out_b, 0.0],
     }
 
 

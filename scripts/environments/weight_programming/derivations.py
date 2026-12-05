@@ -33,7 +33,7 @@ MODES = ("derivation", "json-only")
 COMPOSE_STEPS = ("named", "truth-table")
 FILTER_STEPS = ("cells", "rows")
 HELD_OUT_FAMILIES = ("dark_motif",)
-HELD_OUT_OPS = ("xor",)
+HELD_OUT_OPS = ("xor", "nor", "xnor")
 SYMBOL_FAMILIES = ("line", "motif", "count", "compose")
 # (symbol for 1, symbol for 0): never '#' for 0 or '.' for 1, the held-out dark_motif binding.
 SYMBOL_PAIRS = (("X", "."), ("1", "0"), ("@", "-"), ("o", "."), ("#", "-"), ("*", "_"), ("X", "-"), ("#", "_"))
