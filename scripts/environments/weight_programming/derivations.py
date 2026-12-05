@@ -32,6 +32,7 @@ from scripts.environments.weight_programming.tasks import (
 MODES = ("derivation", "json-only")
 COMPOSE_STEPS = ("named", "truth-table")
 FILTER_STEPS = ("cells", "rows")
+LINE_STEPS = ("rule", "rows")
 HELD_OUT_FAMILIES = ("dark_motif",)
 HELD_OUT_OPS = ("xor", "nor", "xnor")
 SYMBOL_FAMILIES = ("line", "motif", "count", "compose")
@@ -137,6 +138,38 @@ def _row_lines(
     return lines
 
 
+def _line_sentence(primitive: dict, k: int, must_one: np.ndarray) -> str:
+    """A line's cells with the run's length and the window's size as two separate numbers."""
+    length, last = primitive["length"], primitive["length"] - 1
+    mid = f"{k} // 2 = {k // 2}"
+    where = {
+        "vertical": f"the window is {k}x{k}, so its middle column is {mid}; the run has {length} cells, so they are (i, {k // 2})",
+        "horizontal": f"the window is {k}x{k}, so its middle row is {mid}; the run has {length} cells, so they are ({k // 2}, i)",
+        "diagonal": f"the run has {length} cells, so they are (i, i)",
+        "antidiagonal": f"the run has {length} cells, so they are (i, {length}-1-i) = (i, {last}-i)",
+    }[primitive["orientation"]]
+    return f"{where} for i = 0 to {last}: {_cells(must_one)}."
+
+
+def _line_row_lines(k: int, name: str | None, kernel: np.ndarray, must_one: np.ndarray) -> list[str]:
+    """One line per kernel row, naming the run's cells in that row; raises if a written row differs from ``kernel``,
+    the filter the weights carry."""
+    subject = f" of pattern {name}" if name else ""
+    lines = []
+    for r in range(k):
+        columns = np.nonzero(must_one[r])[0].tolist()
+        row = [2.0 if c in columns else 0.0 for c in range(k)]
+        if row != kernel[r].tolist():
+            raise ValueError(f"row {r}{subject} reads as kernel row {row}, the filter has {kernel[r].tolist()}")
+        if columns:
+            plural = "s are" if len(columns) > 1 else " is"
+            cells = f"the run's cell{plural} " + ", ".join(f"({r}, {c})" for c in columns)
+        else:
+            cells = "no run cell"
+        lines.append(f"Row {r}{subject}: {cells}, so the kernel row is {_format_tensor(row, 0)}.")
+    return lines
+
+
 def _filter_lines(
     primitive: dict,
     spec: TaskSpec,
@@ -144,9 +177,12 @@ def _filter_lines(
     rng: random.Random,
     symbols: Symbols | None,
     filter_steps: str,
+    line_steps: str,
 ) -> list[str]:
     """The matched filter of one pattern, built from the values the prompt's legend gives its symbols; a motif's
-    cells are listed as coordinates for ``cells`` steps and read row by row for ``rows``."""
+    cells are listed as coordinates for ``cells`` steps and read row by row for ``rows``, and a line is one rule
+    sentence for ``rule`` steps and, for ``rows``, a sentence giving its length and the window apart, then each kernel
+    row."""
     k = spec.arch.kernel
     legend = build_legend(spec, symbols)
     shown = symbols or Symbols()
@@ -156,11 +192,16 @@ def _filter_lines(
     who = f"{name}: " if name else ""
     if primitive["kind"] == "line":
         length = primitive["length"]
-        rule = _RULES[primitive["orientation"]].format(mid=k // 2, last=length - 1)
-        lines = [
-            f'{who}The prompt says "{legend}" so a lit pixel is 1. A {primitive["orientation"]} run of {length} lit pixels covers window cells {_cells(must_one)} ({rule}).',
-            f"Those {ones} must-be-1 cells get weight +2; every other cell is free, weight 0.",
-        ]
+        intro = f'{who}The prompt says "{legend}" so a lit pixel is 1. A {primitive["orientation"]} run of {length} lit pixels'
+        if line_steps == "rows":
+            lines = [
+                f"{intro} in a {k}x{k} window: {_line_sentence(primitive, k, must_one)}",
+                *_line_row_lines(k, name, 2.0 * must_one - 2.0 * must_zero, must_one),
+            ]
+        else:
+            rule = _RULES[primitive["orientation"]].format(mid=k // 2, last=length - 1)
+            lines = [f"{intro} covers window cells {_cells(must_one)} ({rule})."]
+        lines.append(f"Those {ones} must-be-1 cells get weight +2; every other cell is free, weight 0.")
         violation = "a run cell is 0"
     else:
         value = _symbol_value(legend, shown.on)
@@ -188,7 +229,9 @@ def _filter_lines(
     return lines
 
 
-def _single_pattern(spec: TaskSpec, rng: random.Random, symbols: Symbols | None, filter_steps: str) -> list[str]:
+def _single_pattern(
+    spec: TaskSpec, rng: random.Random, symbols: Symbols | None, filter_steps: str, line_steps: str
+) -> list[str]:
     arch = spec.arch
     thing = f"the {spec.params['orientation']} run" if spec.family == "line" else "the pattern"
     lines = [
@@ -198,7 +241,7 @@ def _single_pattern(spec: TaskSpec, rng: random.Random, symbols: Symbols | None,
             "Step 1: write one filter that fires on the pattern.",
         )
     ]
-    lines += _filter_lines(spec.params, spec, None, rng, symbols, filter_steps)
+    lines += _filter_lines(spec.params, spec, None, rng, symbols, filter_steps, line_steps)
     lines += [
         "Step 2: pooling and readout.",
         _positions_line(spec),
@@ -367,14 +410,20 @@ def _truth_table_step_lines(spec: TaskSpec, hid: list, hid_b: list) -> list[str]
 
 
 def _compose(
-    spec: TaskSpec, rng: random.Random, weights: dict, compose_steps: str, filter_steps: str, symbols: Symbols | None
+    spec: TaskSpec,
+    rng: random.Random,
+    weights: dict,
+    compose_steps: str,
+    filter_steps: str,
+    line_steps: str,
+    symbols: Symbols | None,
 ) -> list[str]:
     op = spec.params["op"]
     hid, hid_b, out_w = weights["hid_w"], weights["hid_b"], weights["out_w"]
     truth_table = compose_steps == "truth-table"
     lines = ["Step 1: one matched filter per pattern, each with its own bias."]
     for name, key in (("A", "a"), ("B", "b")):
-        lines += _filter_lines(spec.params[key], spec, name, rng, symbols, filter_steps)
+        lines += _filter_lines(spec.params[key], spec, name, rng, symbols, filter_steps, line_steps)
     lines += [
         "Step 2: pooling.",
         _positions_line(spec),
@@ -508,15 +557,19 @@ def build_derivation(
     *,
     compose_steps: str = COMPOSE_STEPS[0],
     filter_steps: str = FILTER_STEPS[0],
+    line_steps: str = LINE_STEPS[0],
     symbols: Symbols | None = None,
 ) -> tuple[str, dict]:
     """The reasoning that derives the weights it returns for ``spec`` whose prompt is drawn with ``symbols``, with
-    wording picked from ``row_id``, compose's Step 3 written in ``compose_steps`` style and each motif filter in
-    ``filter_steps`` style; raises on a held-out family or op unless ``allow_held_out``."""
+    wording picked from ``row_id``, compose's Step 3 written in ``compose_steps`` style, each motif filter in
+    ``filter_steps`` style and each line filter in ``line_steps`` style; raises on a held-out family or op unless
+    ``allow_held_out``."""
     if compose_steps not in COMPOSE_STEPS:
         raise ValueError(f"compose_steps {compose_steps!r} is not one of {COMPOSE_STEPS}")
     if filter_steps not in FILTER_STEPS:
         raise ValueError(f"filter_steps {filter_steps!r} is not one of {FILTER_STEPS}")
+    if line_steps not in LINE_STEPS:
+        raise ValueError(f"line_steps {line_steps!r} is not one of {LINE_STEPS}")
     if not allow_held_out:
         reject_held_out(spec)
     rng = random.Random(row_id)
@@ -526,9 +579,9 @@ def build_derivation(
     elif spec.family == "color":
         lines = _color(spec, rng)
     elif spec.family == "compose":
-        lines = _compose(spec, rng, weights, compose_steps, filter_steps, symbols)
+        lines = _compose(spec, rng, weights, compose_steps, filter_steps, line_steps, symbols)
     else:
-        lines = _single_pattern(spec, rng, symbols, filter_steps)
+        lines = _single_pattern(spec, rng, symbols, filter_steps, line_steps)
     return "\n".join(lines) + "\n\n" + _kernel_section(spec, weights), weights
 
 
@@ -539,6 +592,7 @@ def build_row(
     *,
     compose_steps: str = COMPOSE_STEPS[0],
     filter_steps: str = FILTER_STEPS[0],
+    line_steps: str = LINE_STEPS[0],
     symbols: Symbols | None = None,
 ) -> dict:
     """One SFT row for a split record, its prompt re-rendered with ``symbols`` when given; raises if the assistant
@@ -551,7 +605,13 @@ def build_row(
         answer = f"```json\n{format_weights(json.loads(record['oracle_weights']))}\n```"
     else:
         derivation, weights = build_derivation(
-            spec, record["id"], allow_held_out, compose_steps=compose_steps, filter_steps=filter_steps, symbols=symbols
+            spec,
+            record["id"],
+            allow_held_out,
+            compose_steps=compose_steps,
+            filter_steps=filter_steps,
+            line_steps=line_steps,
+            symbols=symbols,
         )
         verify_kernel_blocks(record["id"], derivation, weights)
         answer = f"{derivation}\n\n```json\n{format_weights(weights)}\n```"
@@ -632,6 +692,12 @@ def main() -> None:
         choices=FILTER_STEPS,
         help="how a motif filter is written: its cells as coordinates, or the pattern row by row through the legend",
     )
+    parser.add_argument(
+        "--line-steps",
+        default=LINE_STEPS[0],
+        choices=LINE_STEPS,
+        help="how a line filter is written: one rule sentence, or the run's length and the window apart, then each kernel row",
+    )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--per-family", type=int, default=None)
     parser.add_argument("--seed", type=int, default=0)
@@ -662,6 +728,7 @@ def main() -> None:
             args.allow_ood,
             compose_steps=args.compose_steps,
             filter_steps=args.filter_steps,
+            line_steps=args.line_steps,
             symbols=symbols,
         )
         for record, symbols in zip(records, picks, strict=True)

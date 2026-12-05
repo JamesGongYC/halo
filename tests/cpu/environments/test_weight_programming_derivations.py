@@ -2,20 +2,24 @@
 """Weight-programming derivations: each family's SFT row scores reward 1.0 in both modes, a held-out family or op is
 refused, the filters built from the prompt's legend equal the oracle's, and a compose op is an OR of conjunctions."""
 
+import hashlib
 import itertools
 import json
 import re
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
 from scripts.environments.weight_programming.derivations import (
     COMPOSE_STEPS,
     FILTER_STEPS,
     HELD_OUT_OPS,
+    LINE_STEPS,
     OP_UNITS,
     SYMBOL_FAMILIES,
     SYMBOL_PAIRS,
+    _line_row_lines,
     build_derivation,
     build_derived_weights,
     build_row,
@@ -48,6 +52,9 @@ _BIAS_LINE = re.compile(r"^Bias[^\n]*= (-?\d+)\.$", re.MULTILINE)
 _ROW_LINE = re.compile(
     r'^Row (\d+) of (?:the pattern|pattern ([AB])) is "([^"]*)": [^\n]*?cells must be ([^\n]*?) and the kernel row is (\[[^\n]*\])\.$',
     re.MULTILINE,
+)
+_LINE_ROW = re.compile(
+    r"^Row (\d+)(?: of pattern ([AB]))?: [^\n]*, so the kernel row is (\[[^\n]*\])\.$", re.MULTILINE
 )
 _BINDING = re.compile(r"'(.)' (?:=|for) (?:a dark pixel \()?([01])")
 
@@ -495,6 +502,108 @@ def test_an_unknown_filter_steps_is_refused(by_family):
     record = by_family["motif"]
     with pytest.raises(ValueError, match="filter_steps"):
         build_row(record, "derivation", filter_steps="columns")
+
+
+ORIENTATIONS = ("vertical", "horizontal", "diagonal", "antidiagonal")
+
+
+def _line_spec(orientation: str, length: int, k: int) -> TaskSpec:
+    spec = TaskSpec.from_json(by_family_line_task())
+    primitive = {"kind": "line", "orientation": orientation, "length": length}
+    return replace(spec, params=primitive, arch=replace(spec.arch, kernel=k, size=4 * k + 4), axis="test-ood")
+
+
+def by_family_line_task() -> str:
+    return next(r for r in build_split("train", count=60) if r["family"] == "line")["task"]
+
+
+def _line_kernel_rows(text: str) -> dict[str, list[list[float]]]:
+    found: dict[str, list] = {}
+    for _, name, kernel in _LINE_ROW.findall(text):
+        found.setdefault(name, []).append(json.loads(kernel))
+    return found
+
+
+@pytest.mark.parametrize("k", [3, 4, 5])
+@pytest.mark.parametrize("orientation", ORIENTATIONS)
+def test_line_row_lines_write_the_kernel_the_weights_carry_for_every_length(orientation, k):
+    for length in range(3, k + 1):
+        spec = _line_spec(orientation, length, k)
+        text, weights = build_derivation(spec, "x", True, line_steps="rows")
+        assert _line_kernel_rows(text) == {"": weights["conv_w"][0][0]}
+        assert len(weights["conv_w"][0][0]) == k
+        assert score_response(spec, f"{text}\n\n```json\n{format_weights(weights)}\n```")["reward"] == 1.0
+
+
+def test_a_compose_line_names_its_rows_by_pattern():
+    record = next(r for r in build_split("train", count=150) if r["family"] == "compose")
+    spec = TaskSpec.from_json(record["task"])
+    a, b = (
+        {"kind": "line", "orientation": "antidiagonal", "length": 3},
+        {"kind": "line", "orientation": "vertical", "length": 3},
+    )
+    spec = replace(spec, params={**spec.params, "a": a, "b": b})
+    text, weights = build_derivation(spec, record["id"], True, line_steps="rows")
+    assert _line_kernel_rows(text) == {"A": weights["conv_w"][0][0], "B": weights["conv_w"][1][0]}
+
+
+def test_the_run_length_and_the_window_are_named_apart():
+    text, _ = build_derivation(_line_spec("antidiagonal", 4, 5), "x", True, line_steps="rows")
+    assert "A antidiagonal run of 4 lit pixels in a 5x5 window: the run has 4 cells" in text
+    assert "(i, 4-1-i) = (i, 3-i) for i = 0 to 3: (0, 3), (1, 2), (2, 1), (3, 0)." in text
+    assert "4-i" not in text
+    vertical, _ = build_derivation(_line_spec("vertical", 4, 5), "x", True, line_steps="rows")
+    assert "the window is 5x5, so its middle column is 5 // 2 = 2; the run has 4 cells" in vertical
+
+
+def test_a_wrong_line_row_fails_loudly():
+    spec = _line_spec("diagonal", 3, 4)
+    kernel = build_derived_weights(spec)["conv_w"][0][0]
+    must_one = np.array(kernel) > 0
+    with pytest.raises(ValueError, match="reads as kernel row"):
+        _line_row_lines(4, None, np.array(kernel) * 0, must_one)
+
+
+def test_line_rows_change_only_a_lines_filter_text_and_the_default_is_the_rule():
+    assert LINE_STEPS[0] == "rule"
+    records = build_split("train", count=150)
+    for family in ("line", "motif", "count", "color", "compose"):
+        record = next(r for r in records if r["family"] == family)
+        rule = build_row(record, "derivation", compose_steps="truth-table")
+        assert rule == build_row(record, "derivation", compose_steps="truth-table", line_steps="rule")
+        rows = build_row(record, "derivation", compose_steps="truth-table", line_steps="rows")
+        a, b = rule["messages"][2]["content"], rows["messages"][2]["content"]
+        assert _json_block(a) == _json_block(b)
+        if family in ("motif", "count", "color"):
+            assert rows == rule
+        else:
+            assert rows != rule
+            assert b.count("Row ") > 0 and a.count("Row ") == 0
+    for filter_steps in FILTER_STEPS:
+        motif = next(r for r in records if r["family"] == "motif")
+        assert build_row(motif, "derivation", filter_steps=filter_steps) == build_row(
+            motif, "derivation", filter_steps=filter_steps, line_steps="rows"
+        )
+
+
+def test_the_default_rows_are_the_rows_the_code_wrote_before_the_flag(train_records):
+    rows = [
+        build_row(record, "derivation", compose_steps=compose_steps, filter_steps=filter_steps)
+        for record in train_records[:40]
+        for compose_steps in COMPOSE_STEPS
+        for filter_steps in FILTER_STEPS
+    ]
+    assert hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest() == (
+        "cf6e7da91a218d85afebaff6a8075537784200e7b9d5921d711344cd87807e6c"
+    )
+    line = _line_spec("antidiagonal", 3, 3)
+    text, _ = build_derivation(line, "x", True)
+    assert "covers window cells (0, 2), (1, 1), (2, 0) (cells (i, 2-i) for i = 0 to 2)." in text
+
+
+def test_an_unknown_line_steps_is_refused(by_family):
+    with pytest.raises(ValueError, match="line_steps"):
+        build_row(by_family["line"], "derivation", line_steps="cells")
 
 
 @pytest.mark.parametrize("op", ["nor", "xnor"])
