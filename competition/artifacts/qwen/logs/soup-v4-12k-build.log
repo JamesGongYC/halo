@@ -1,0 +1,25 @@
+# soup.py (PR #74, commit 55039c9f) run on Modal over the merged v4-12k seeds 1, 42 and 2, written to
+# runs/wp-soup-v4-12k-repo/merged, then compared tensor by tensor with runs/wp-soup-v4-12k/merged, the soup the
+# reports were evaluated on.
+{
+ "counts": {
+  "averaged": 398,
+  "copied": 0
+ },
+ "identical_tensors": 398,
+ "differing_tensors": 0,
+ "differing_elements": 0,
+ "max_abs_diff": 0.0,
+ "examples": [],
+ "files": [
+  "chat_template.jinja",
+  "config.json",
+  "generation_config.json",
+  "model-00001-of-00002.safetensors",
+  "model-00002-of-00002.safetensors",
+  "model.safetensors.index.json",
+  "soup_provenance.json",
+  "tokenizer.json",
+  "tokenizer_config.json"
+ ]
+}

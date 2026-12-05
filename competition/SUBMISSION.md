@@ -20,41 +20,48 @@ literal weights of a tiny CNN that solves it. The network is then scored on hidd
 Qwen3-4B-Instruct-2507 with Halo LoRA SFT on derivations that a program writes, with no teacher model: each answer
 reads the grid legend, builds matched filters, counts and readouts step by step, writes boolean rules as
 OR-of-conjunction hidden units, lists every kernel as a labelled block and ends with the JSON. Every training row
-scores reward 1.0 by construction, and rows come only from the train split.
+scores reward 1.0 by construction, and rows come only from the train split. Three training seeds are then averaged,
+weight by weight, into the one model we submit (a weight soup).
 
 The task kit, the data generator
-(`derivations.py`), the eval and the Modal launchers are in `scripts/environments/weight_programming/`; the recipe is
+(`derivations.py`), the soup (`soup.py`), the eval and the Modal launchers are in `scripts/environments/weight_programming/`; the recipe is
 `examples/sft/qwen3/weight-programming-qwen3-4b-lora-derivation.yaml`.
 
 ## Result
 
 Reward on the task kinds held out of training, test-ood: the written CNN's accuracy on hidden images, rescaled so
-that chance is 0 and perfect is 1. The base model scores 0.002 and ours 0.758, the mean over training seeds 42, 1
-and 2: 0.774, 0.743 and 0.757. The submitted checkpoint is seed 1, picked on val, at 0.743. One H100, LoRA SFT, 3 samples per task at temperature 0.7,
-top-p 0.95, at most 4,096 new tokens, sampling seed 0, vLLM 0.32.0.
+that chance is 0 and perfect is 1. The base model scores 0.002 and ours 0.769. Ours is the soup, the elementwise
+mean of the weights of training seeds 42, 1 and 2. Those seeds on their own score 0.774, 0.743 and 0.757, mean 0.758.
+One H100, LoRA SFT, 3 samples per task at temperature 0.7, top-p 0.95, at most 4,096 new tokens, sampling seed 0,
+vLLM 0.32.0.
 
 | point | base | ours |
 |---|---|---|
-| test-id reward, 3-seed mean | 0.002 | 0.999 |
-| test-ood reward, 3-seed mean | 0.002 | 0.758 |
-| test-ood reward, the submitted checkpoint (seed 1) | 0.002 | 0.743 |
-| test-ood, verified best-of-3 (pick by the visible examples), 3-seed mean | 0.003 | 0.783 |
-| test-ood count-16, 3-seed mean | 0.008 | 0.995 |
-| test-ood held-out motif, 3-seed mean | 0.0 | 0.995 |
-| test-ood kernel-5, 3-seed mean | 0.0 | 0.946 |
-| test-ood paraphrase, 3-seed mean | 0.004 | 0.971 |
-| test-ood xor, 3-seed mean | 0.0 | 0.598 |
-| test-ood dark motif, 3-seed mean | 0.0 | 0.104 |
-| GSM8K-200 accuracy, forgetting check (seed 1) | 0.955 | 0.887 |
-| MMLU-200 accuracy, forgetting check (seed 1) | 0.778 | 0.730 |
+| test-id reward, the soup | 0.002 | 1.0 |
+| test-ood reward, the soup | 0.002 | 0.769 |
+| test-ood, verified best-of-3 (pick by the visible examples), the soup | 0.003 | 0.790 |
+| test-ood count-16, the soup | 0.008 | 1.0 |
+| test-ood held-out motif, the soup | 0.0 | 1.0 |
+| test-ood kernel-5, the soup | 0.0 | 0.928 |
+| test-ood paraphrase, the soup | 0.004 | 0.987 |
+| test-ood xor, the soup | 0.0 | 0.611 |
+| test-ood dark motif, the soup | 0.0 | 0.147 |
+| test-id reward, mean of the 3 seeds in the soup | 0.002 | 0.999 |
+| test-ood reward, mean of the 3 seeds in the soup | 0.002 | 0.758 |
+| test-ood, verified best-of-3, mean of the 3 seeds | 0.003 | 0.783 |
+| test-ood reward, seed 1 (the previous checkpoint, picked on val) | 0.002 | 0.743 |
+| GSM8K-200 accuracy, forgetting check (the soup) | 0.955 | 0.878 |
+| MMLU-200 accuracy, forgetting check (the soup) | 0.778 | 0.737 |
 
-The v4 derivation method was chosen after seeing which held-out axes v3 failed. v3, frozen before that, scores
-test-ood 0.655 over 3 seeds, 0.692, 0.647 and 0.627, and test-id 0.993.
+The soup replaced seed 1, which we had picked on val, by a rule fixed in issue #71 before the soup's eval: submit it
+if its val beats the seeds' mean of 0.960. It scored 0.974. Seed 1 has the higher val, 0.985.
+The v4 derivation method was chosen after seeing which held-out axes v3 failed. v3,
+frozen before that, scores test-ood 0.655 over 3 seeds, 0.692, 0.647 and 0.627, and test-id 0.993.
 
 `competition/artifacts/qwen/` holds the runs behind the table. `reports/` has the eval report of each row, rebuilt
-from the answer files with `evaluate --answers`, and both forgetting reports. `logs/` has the training and eval logs
-of the three seeds and the base, with local paths redacted, and `answers/` the seeds' answer files, so the scores can
-be checked without a GPU.
+from the answer files with `evaluate --answers`, and the forgetting reports of the base, the soup and seed 1.
+`logs/` has the training and eval logs, with local paths redacted, and `answers/` the answer files of the soup and
+the three seeds, so the scores can be checked without a GPU.
 
 ## How to reproduce
 
@@ -68,11 +75,20 @@ python -m scripts.environments.weight_programming.evaluate --model Qwen/Qwen3-4B
 
 One GPU; we measured on an H100. `run.command`, the same eval with `--limit 50 --n 1` on our checkpoint, takes about
 4 minutes there with the download. It is added once the Hugging Face repos exist. Training: `derivations.py --per-family 2400 --limit 12000 --seed 0` writes the
-rows, then
+rows; then each seed trains and its final adapter is merged, and `soup.py` averages the three merged models:
 
 ```bash
-python scripts/training/sft.py examples/sft/qwen3/weight-programming-qwen3-4b-lora-derivation.yaml --output_dir=/mnt/halo/runs/wp-sft-derivation-v4-12k-seed1/checkpoint --report_to=none --seed=1
+for s in 42 1 2; do
+  python scripts/training/sft.py examples/sft/qwen3/weight-programming-qwen3-4b-lora-derivation.yaml \
+    --output_dir=/mnt/halo/runs/wp-sft-derivation-v4-12k-seed$s/checkpoint --report_to=none --seed=$s
+  python scripts/after_training/merge_peft_adapters.py \
+    --adapter_dir /mnt/halo/runs/wp-sft-derivation-v4-12k-seed$s/checkpoint/checkpoint-750 --output_dir /mnt/halo/runs/wp-sft-derivation-v4-12k-seed$s/merged
+done
+python -m scripts.environments.weight_programming.soup \
+  --models /mnt/halo/runs/wp-sft-derivation-v4-12k-seed1/merged,/mnt/halo/runs/wp-sft-derivation-v4-12k-seed42/merged,/mnt/halo/runs/wp-sft-derivation-v4-12k-seed2/merged --out /mnt/halo/runs/wp-soup-v4-12k/merged
 ```
+
+On Modal, `modal_train.py run_sft` trains and merges one seed, and `modal_soup.py` runs the soup on a CPU container.
 
 ## What it builds on
 
@@ -80,11 +96,13 @@ Halo at `base_commit` and the Qwen3-4B-Instruct-2507 weights. GSM8K and MMLU are
 
 ## Limits
 
-Dark motifs, drawn with inverted polarity, stay unsolved at 0.104 over 3 seeds: the model quotes the legend, then puts positive
-weights on the dark cells. On xor it gets the filters right but picks OR for "exactly one" in 41% of answers. General
-ability drops 5 to 7 points: GSM8K-200 from 0.955 to 0.887, MMLU-200 from 0.778 to 0.730. Mixing the base's own chat answers
-back into training recovers most of that, but test-ood falls from 0.743 to 0.685. Training on all 20k train tasks in
-place of 12k lowered val and test-ood. Only one base model was trained.
+Dark motifs, drawn with inverted polarity, stay unsolved: 0.147 for the soup and 0.104 over its 3 seeds. The soup
+reads the legend right in 38% of its answers, and its weights follow that reading in only a third of those. On xor
+it gets the filters right but picks OR for "exactly one" in 36% of answers. General ability drops 4 to 8 points:
+GSM8K-200 from 0.955 to 0.878, MMLU-200 from 0.778 to 0.737. Mixing the base's own chat answers back into training
+recovers most of that, but test-ood falls from 0.743 to 0.685 for seed 1. Training on all 20k train tasks in place
+of 12k lowered val and test-ood. The soup is one model with no seed spread of its own. Only one base model was
+trained.
 
 ## Acknowledgment
 

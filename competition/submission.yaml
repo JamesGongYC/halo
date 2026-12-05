@@ -40,9 +40,10 @@ description: >-
   images. We post-train Qwen3-4B-Instruct-2507 with Halo LoRA SFT on derivations that a program writes, not a
   teacher model: each answer reads the grid legend, builds matched filters, counts and readouts step by step,
   writes boolean rules as OR-of-conjunction hidden units, lists every kernel as a labelled block and ends with
-  the JSON, and every training row scores reward 1.0 by construction. On task kinds held out of training the
-  base model scores 0.002 and the trained model 0.758 (mean of 3 training seeds), against 0.42 for gradient
-  descent on 64 labelled images. The task kit, the data generator, the eval and the Modal launchers are in
+  the JSON, and every training row scores reward 1.0 by construction. The submitted model averages the weights
+  of three training seeds into one. On task kinds held out of training the base model scores 0.002 and ours
+  0.769, against 0.758 for the three seeds on their own (their mean) and 0.42 for gradient descent on 64
+  labelled images. The task kit, the data generator, the soup, the eval and the Modal launchers are in
   scripts/environments/weight_programming/.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
@@ -80,27 +81,30 @@ result:
   metric: "test-ood reward of the written CNN on hidden images, on task kinds held out of training"  # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "max(0, (accuracy - chance) / (1 - chance)), 0 to 1"
   baseline: 0.002    # headline number WITHOUT your change (base commit, or the base model)
-  value: 0.758       # the same WITH it
+  value: 0.769       # the same WITH it
   repeats: 3     # how many times you measured each side. At least 3.
   seed: 1
-  conditions: "value is the mean over 3 training seeds (42, 1, 2: 0.774, 0.743, 0.757); the checkpoint is seed 1, picked on val. Each eval: the 600 test-ood tasks splits.py builds, checked against splits_manifest.json; 3 samples per task, temperature 0.7, top-p 0.95, at most 4,096 new tokens, sampling seed 0; vLLM 0.32.0 in public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0 on 1x H100"    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "value is one model, the soup: the elementwise mean of the weights of training seeds 42, 1 and 2 (soup.py), whose own test-ood rewards are 0.774, 0.743 and 0.757, mean 0.758; result.seed is the soup's first model, whose config and tokenizer files soup.py keeps. The rule to submit the soup, val above the seeds' mean of 0.960, was fixed in issue #71 before its eval; it scored val 0.974, and seed 1 had the higher val, 0.985. repeats counts the 3 samples per task. Each eval: the 600 test-ood tasks splits.py builds, checked against splits_manifest.json; 3 samples per task, temperature 0.7, top-p 0.95, at most 4,096 new tokens, sampling seed 0; vLLM 0.32.0 in public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0 on 1x H100"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:           # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
-    - {label: "test-id reward, 3-seed mean", baseline: 0.002, value: 0.999}
-    - {label: "test-ood reward, 3-seed mean", baseline: 0.002, value: 0.758}
-    - {label: "test-ood reward, the submitted checkpoint (seed 1)", baseline: 0.002, value: 0.743}
-    - {label: "test-ood, verified best-of-3 (pick by the visible examples), 3-seed mean", baseline: 0.003, value: 0.783}
-    - {label: "test-ood count-16, 3-seed mean", baseline: 0.008, value: 0.995}
-    - {label: "test-ood held-out motif, 3-seed mean", baseline: 0.0, value: 0.995}
-    - {label: "test-ood kernel-5, 3-seed mean", baseline: 0.0, value: 0.946}
-    - {label: "test-ood paraphrase, 3-seed mean", baseline: 0.004, value: 0.971}
-    - {label: "test-ood xor, 3-seed mean", baseline: 0.0, value: 0.598}
-    - {label: "test-ood dark motif, 3-seed mean", baseline: 0.0, value: 0.104}
-    - {label: "GSM8K-200 accuracy, forgetting check (seed 1)", baseline: 0.955, value: 0.887}
-    - {label: "MMLU-200 accuracy, forgetting check (seed 1)", baseline: 0.778, value: 0.730}
+    - {label: "test-id reward, the soup", baseline: 0.002, value: 1.0}
+    - {label: "test-ood reward, the soup", baseline: 0.002, value: 0.769}
+    - {label: "test-ood, verified best-of-3 (pick by the visible examples), the soup", baseline: 0.003, value: 0.790}
+    - {label: "test-ood count-16, the soup", baseline: 0.008, value: 1.0}
+    - {label: "test-ood held-out motif, the soup", baseline: 0.0, value: 1.0}
+    - {label: "test-ood kernel-5, the soup", baseline: 0.0, value: 0.928}
+    - {label: "test-ood paraphrase, the soup", baseline: 0.004, value: 0.987}
+    - {label: "test-ood xor, the soup", baseline: 0.0, value: 0.611}
+    - {label: "test-ood dark motif, the soup", baseline: 0.0, value: 0.147}
+    - {label: "test-id reward, mean of the 3 seeds in the soup", baseline: 0.002, value: 0.999}
+    - {label: "test-ood reward, mean of the 3 seeds in the soup", baseline: 0.002, value: 0.758}
+    - {label: "test-ood, verified best-of-3, mean of the 3 seeds", baseline: 0.003, value: 0.783}
+    - {label: "test-ood reward, seed 1 (the previous checkpoint, picked on val)", baseline: 0.002, value: 0.743}
+    - {label: "GSM8K-200 accuracy, forgetting check (the soup)", baseline: 0.955, value: 0.878}
+    - {label: "MMLU-200 accuracy, forgetting check (the soup)", baseline: 0.778, value: 0.737}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -126,7 +130,7 @@ finetune:
   checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/qwen3/weight-programming-qwen3-4b-lora-derivation.yaml"  # path of the Halo config you trained with
-  command: "python scripts/training/sft.py examples/sft/qwen3/weight-programming-qwen3-4b-lora-derivation.yaml --output_dir=/mnt/halo/runs/wp-sft-derivation-v4-12k-seed1/checkpoint --report_to=none --seed=1"  # the training command you ran. Its seed goes in result.seed.
+  command: "for s in 42 1 2; do python scripts/training/sft.py examples/sft/qwen3/weight-programming-qwen3-4b-lora-derivation.yaml --output_dir=/mnt/halo/runs/wp-sft-derivation-v4-12k-seed$s/checkpoint --report_to=none --seed=$s && python scripts/after_training/merge_peft_adapters.py --adapter_dir /mnt/halo/runs/wp-sft-derivation-v4-12k-seed$s/checkpoint/checkpoint-750 --output_dir /mnt/halo/runs/wp-sft-derivation-v4-12k-seed$s/merged; done && python -m scripts.environments.weight_programming.soup --models /mnt/halo/runs/wp-sft-derivation-v4-12k-seed1/merged,/mnt/halo/runs/wp-sft-derivation-v4-12k-seed42/merged,/mnt/halo/runs/wp-sft-derivation-v4-12k-seed2/merged --out /mnt/halo/runs/wp-soup-v4-12k/merged"  # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
   dataset_code: "scripts/environments/weight_programming/derivations.py"  # path of the code that generated it
   generated_with: []    # models that generated the data, each as "<service>: <model>"
@@ -186,18 +190,24 @@ notes: >-          # free form: anything else the judges should know
   with --limit 50 --n 1 on our checkpoint; it, finetune.checkpoint and finetune.dataset are filled once the
   Hugging Face repos exist. Its 4 minutes: 2.3 measured on one H100 on Modal with the model already downloaded,
   plus 0.5 to build the splits and about 1 for the 8 GB download. The training rows come from derivations.py --per-family 2400 --limit 12000 --seed 0 on
-  the train split, and the Modal launcher (modal_train.py run_sft) runs finetune.command, then merges the adapter.
+  the train split. finetune.command trains the three seeds, merges each final adapter and averages the three
+  merged models with soup.py; on Modal, modal_train.py run_sft does the first two steps for one seed and
+  modal_soup.py the last. The soup was submitted in place of seed 1 by a rule fixed in issue #71 before its eval
+  (val above the seeds' mean of 0.960); seed 1 had the higher val, 0.985 against 0.974.
   The v4 derivation method was chosen after seeing which held-out axes v3 failed. v3, frozen before that, scores
   test-ood 0.655 (3 seeds: 0.692, 0.647, 0.627) and test-id 0.993. competition/artifacts/qwen holds, under
-  reports/, the evaluate report behind every result point (the base model, and seeds 42, 1 and 2 on val, test-id and
-  test-ood, rebuilt from the answer files with evaluate --answers) and both forgetting reports; under logs/, the
-  training and eval logs with local paths redacted; under answers/, the three seeds' answer files.
+  reports/, the evaluate report behind every result point (the base model, the soup, and seeds 42, 1 and 2 on val,
+  test-id and test-ood, rebuilt from the answer files with evaluate --answers) and the forgetting reports of the
+  base, the soup and seed 1; under logs/, the training and eval logs with local paths redacted; under answers/,
+  the answer files of the soup and the three seeds.
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
-  Polarity-inverted (dark) motifs stay unsolved, 0.104 over 3 seeds (0.03 to 0.22): the model quotes the legend,
-  then puts positive weights on the dark cells. On xor it gets the filters right but picks OR for "exactly one" in
-  41% of answers. General ability drops 5 to 7 points (GSM8K-200 0.955 to 0.887, MMLU-200 0.778 to 0.730). Mixing
-  the base's own chat answers back into training recovers most of that, but test-ood falls from 0.743 to 0.685.
-  Training on all 20k train tasks in place of 12k lowered val and test-ood. Only one base model was trained.
+  Polarity-inverted (dark) motifs stay unsolved, 0.147 for the soup and 0.104 over its 3 seeds (0.03 to 0.22): the
+  soup reads the legend right in 38% of its answers, and its weights follow that reading in only a third of those.
+  On xor it gets the filters right but picks OR for "exactly one" in 36% of answers. General ability drops 4 to 8
+  points (GSM8K-200 0.955 to 0.878, MMLU-200 0.778 to 0.737). Mixing the base's own chat answers back into
+  training recovers most of that, but test-ood falls from 0.743 to 0.685 for seed 1. Training on all 20k train
+  tasks in place of 12k lowered val and test-ood. The soup is one model with no seed spread of its own. Only one
+  base model was trained.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
