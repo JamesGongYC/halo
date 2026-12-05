@@ -10,6 +10,9 @@ import numpy as np
 import pytest
 
 from scripts.environments.weight_programming.splits import (
+    FRESH_AXES,
+    FRESH_OPS,
+    FRESH_TEMPLATE,
     MANIFEST_PATH,
     OOD_AXES,
     SPLITS,
@@ -20,12 +23,14 @@ from scripts.environments.weight_programming.splits import (
 )
 from scripts.environments.weight_programming.tasks import (
     FAMILIES,
+    OP_TEXT,
     Symbols,
     TaskSpec,
     build_eval_set,
     build_legend,
     build_oracle_weights,
     build_prompt,
+    compose_op_value,
     implies,
     score_response,
 )
@@ -276,6 +281,52 @@ def test_symbols_are_refused_for_color_and_dark_motif(family):
 def test_symbols_must_be_two_distinct_visible_characters(on_off):
     with pytest.raises(ValueError):
         Symbols(*on_off)
+
+
+@pytest.mark.parametrize("op", sorted(OP_TEXT))
+def test_every_compose_rule_s_oracle_readout_follows_its_truth_table(op):
+    spec = replace(_first_spec("compose"), params={**_first_spec("compose").params, "op": op})
+    weights = build_oracle_weights(spec)
+    hid_w, hid_b = np.array(weights["hid_w"]), np.array(weights["hid_b"])
+    out_w, out_b = np.array(weights["out_w"]), np.array(weights["out_b"])
+    for fa in (0, 1):
+        for fb in (0, 1):
+            logits = out_w @ np.maximum(hid_w @ np.array([fa, fb]) + hid_b, 0.0) + out_b
+            assert int(logits[1] > logits[0]) == int(compose_op_value(op, bool(fa), bool(fb))), (op, fa, fb)
+
+
+def test_fresh_ood_draws_only_its_new_axes():
+    records = build_split("fresh-ood", count=120)
+    specs = [TaskSpec.from_json(r["task"]) for r in records]
+    assert {s.axis for s in specs} == set(FRESH_AXES)
+    for spec in specs:
+        assert (spec.template == FRESH_TEMPLATE) == (spec.axis == "fresh-wording")
+        assert (spec.params.get("op") in FRESH_OPS) == (spec.axis in FRESH_OPS)
+        if spec.axis in FRESH_OPS:
+            assert spec.params["op"] == spec.axis
+        if spec.axis == "kernel-7":
+            assert (spec.family, spec.arch.size, spec.arch.kernel) == ("line", 20, 7)
+            assert spec.params["length"] in (6, 7)
+        if spec.axis == "count-20":
+            assert (spec.family, spec.arch.size) == ("count", 20) and 41 <= spec.params["n"] <= 80
+
+
+@pytest.mark.parametrize("split", [s for s in SPLITS if s != "fresh-ood"])
+def test_no_other_split_draws_a_fresh_rule_wording_or_scale(split):
+    for spec in _tasks(split, 400, seed=4):
+        assert spec.template != FRESH_TEMPLATE
+        assert spec.params.get("op") not in FRESH_OPS
+        assert (spec.arch.size, spec.arch.kernel) != (20, 7)
+        assert spec.arch.size != 20
+
+
+@pytest.mark.parametrize("change", [{"template": FRESH_TEMPLATE}, {"op": "nor"}])
+def test_find_leaks_reports_a_fresh_rule_or_wording_outside_fresh_ood(change):
+    record = next(r for r in build_split("train", count=40) if r["family"] == "compose")
+    spec = TaskSpec.from_json(record["task"])
+    spec = replace(spec, params={**spec.params, "op": change["op"]}) if "op" in change else replace(spec, **change)
+    leaked = {**record, "task": spec.to_json(), "prompt": build_prompt(spec)}
+    assert any("held out for fresh-ood" in leak for leak in find_leaks({"train": [leaked]}))
 
 
 if __name__ == "__main__":

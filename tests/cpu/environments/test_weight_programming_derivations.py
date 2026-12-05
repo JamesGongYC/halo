@@ -497,5 +497,11 @@ def test_an_unknown_filter_steps_is_refused(by_family):
         build_row(record, "derivation", filter_steps="columns")
 
 
+@pytest.mark.parametrize("op", ["nor", "xnor"])
+def test_the_fresh_ood_rules_are_held_out_of_derivations(op):
+    with pytest.raises(ValueError, match="held out"):
+        build_row(_compose_record(op), "derivation", compose_steps="truth-table")
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
