@@ -71,3 +71,7 @@ def test_differing_integer_tensors_are_refused(tmp_path):
 def test_one_model_is_not_a_soup(tmp_path):
     with pytest.raises(ValueError, match="at least two"):
         soup_models([_model(tmp_path / "m0", 1.0)], tmp_path / "soup")
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))
