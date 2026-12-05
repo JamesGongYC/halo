@@ -1,0 +1,57 @@
+# SFT of Inkling-2-Mini with LoRA on the weight_programming "derivation" rows (v4 generator), one epoch.
+# Completion-only loss on the assistant turn; the final adapter is saved at the last step.
+# Model settings follow examples/sft/inkling2/inkling2-mini-1gpu-lora.yaml (EP1 on one card, bf16 experts frozen,
+# attention LoRA on the text tower); the training settings follow the qwen lane's derivation recipe.
+# Launch on Modal (the rows already sit on the volume under /mnt/halo/inkling-lane/data/):
+#   modal run scripts/environments/weight_programming/modal_train.py::run_sft --gpu B200 --no-merge \
+#     --config <this file> --run-name <name>
+
+# --- Model ---
+model_name_or_path: thinkingmachines/Inkling-2-Mini
+pad_token: "<|endoftext|>"  # the release's tokenizer names no pad token
+moe_balancing: none  # the experts are frozen
+
+# --- Dataset ---
+dataset:
+- /mnt/halo/inkling-lane/data/train-derivation-v4-4k.jsonl
+conversation_field: messages
+assistant_message_template: "<|message_model|>"
+
+# --- LoRA (text tower attention; the vision tower's attention also names q/k/v_proj) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules: '.*language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|relative_position_bias|o_proj)\.linear'
+
+# --- Training ---
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 2
+num_train_epochs: 1.0
+bf16: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 6
+seed: 42
+
+# --- Sequence Length & Packing ---
+max_length: 4096
+packing: false
+
+# --- Output ---
+output_dir: checkpoints/sft-weight-programming-inkling2-mini-lora
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 100
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 0
