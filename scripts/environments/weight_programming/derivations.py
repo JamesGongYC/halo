@@ -8,21 +8,25 @@ import json
 import random
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
 from scripts.environments.weight_programming.splits import SPLITS
 from scripts.environments.weight_programming.tasks import (
     COLORS,
+    OP_TEXT,
     SYSTEM_PROMPT,
     TaskSpec,
     build_legend,
     build_mask,
     build_oracle_weights,
+    compose_op_value,
     score_response,
 )
 
 MODES = ("derivation", "json-only")
+COMPOSE_STEPS = ("named", "truth-table")
 HELD_OUT_FAMILIES = ("dark_motif",)
 HELD_OUT_OPS = ("xor",)
 _RULES = {
@@ -46,6 +50,22 @@ _OP_FORMULA = {
     "or": 'The rule "A or B" is "A" or "B", two conjunctions that are each one pattern.',
     "and_not": 'The rule is "A and not B", one conjunction.',
 }
+
+
+_CASES = ((0, 0), (0, 1), (1, 0), (1, 1))
+_CASE_TEXT = {
+    (0, 0): "neither A nor B appears",
+    (0, 1): "B appears and A does not",
+    (1, 0): "A appears and B does not",
+    (1, 1): "both A and B appear",
+}
+
+
+class _TableUnit(NamedTuple):
+    hid_w: list[float]
+    hid_b: float
+    cases: tuple[tuple[int, int], ...]
+    name: str | None
 
 
 def _say(rng: random.Random, *options: str) -> str:
@@ -203,22 +223,103 @@ def format_weights(weights: dict) -> str:
     return "{\n" + body + "\n}"
 
 
-def _compose_weights(conv_w: list, conv_b: list, units: tuple[str, ...], hidden: int) -> dict:
-    """Compose weights with one hidden unit per conjunction of ``units`` (names of ``_UNIT_ROWS``), the rest zero."""
-    rows = [_UNIT_ROWS[u] for u in units] + [([0.0, 0.0], 0.0, "")] * (hidden - len(units))
+def _compose_weights(conv_w: list, conv_b: list, rows: list[tuple[list[float], float]], hidden: int) -> dict:
+    """Compose weights with one hidden unit per ``(hid_w row, hid_b)`` of ``rows``, the rest zero."""
+    padded = rows + [([0.0, 0.0], 0.0)] * (hidden - len(rows))
     return {
         "conv_w": conv_w,
         "conv_b": conv_b,
-        "hid_w": [list(row[0]) for row in rows],
-        "hid_b": [row[1] for row in rows],
-        "out_w": [[0.0] * hidden, [1.0] * len(units) + [0.0] * (hidden - len(units))],
+        "hid_w": [list(row[0]) for row in padded],
+        "hid_b": [row[1] for row in padded],
+        "out_w": [[0.0] * hidden, [1.0] * len(rows) + [0.0] * (hidden - len(rows))],
         "out_b": [0.5, 0.0],
     }
 
 
-def _compose(spec: TaskSpec, rng: random.Random, weights: dict) -> list[str]:
+def _compose_table(op: str) -> dict[tuple[int, int], int]:
+    return {case: int(compose_op_value(op, *map(bool, case))) for case in _CASES}
+
+
+def _truth_table_units(op: str, hidden: int) -> list[_TableUnit]:
+    """The hidden units of a rule's class-1 cases: a matched filter per case; or, for three class-1 cases on two
+    units with class 0 only at (0, 0), unit "A" over the cases with fA = 1 and unit "B" over those with fB = 1."""
+    table = _compose_table(op)
+    ones = [case for case in _CASES if table[case]]
+    if len(ones) <= hidden:
+        return [_TableUnit([1.0 if f else -1.0 for f in case], 1.0 - sum(case), (case,), None) for case in ones]
+    if len(ones) == 3 and hidden == 2 and not table[(0, 0)]:
+        return [
+            _TableUnit([1.0, 0.0], 0.0, tuple(c for c in ones if c[0]), "A"),
+            _TableUnit([0.0, 1.0], 0.0, tuple(c for c in ones if c[1]), "B"),
+        ]
+    raise ValueError(f"op {op!r} has {len(ones)} class-1 cases, which {hidden} hidden units cannot cover")
+
+
+def _relu_text(hid_w: list[float], hid_b: float) -> str:
+    text = ""
+    for w, name in zip(hid_w, ("fA", "fB"), strict=True):
+        if w:
+            text += f" {'-' if w < 0 else '+'} {name}"
+    if hid_b:
+        text += f" {'-' if hid_b < 0 else '+'} {_format_number(abs(hid_b))}"
+    return f"ReLU({'-' + text[3:] if text.startswith(' - ') else text[3:]})"
+
+
+def _cases_text(cases: tuple[tuple[int, int], ...]) -> str:
+    return ", ".join(f"({fa}, {fb})" for fa, fb in cases)
+
+
+def _named_step_lines(spec: TaskSpec, hid: list, hid_b: list) -> list[str]:
     units = OP_UNITS[spec.params["op"]]
+    lines = [_OP_FORMULA[spec.params["op"]]]
+    for i, name in enumerate(units):
+        relu = _UNIT_ROWS[name][2]
+        lines.append(
+            f'Unit {i + 1} is "{name}": h{i + 1} = {relu}, hid_w row {_format_tensor(hid[i], 0)}, hid_b {_format_number(hid_b[i])}.'
+        )
+    return lines
+
+
+def _truth_table_step_lines(spec: TaskSpec, hid: list, hid_b: list) -> list[str]:
+    op = spec.params["op"]
+    table = _compose_table(op)
+    ones = tuple(case for case in _CASES if table[case])
+    lines = [f'The rule is "{OP_TEXT[op]}". Its truth table over fA and fB:']
+    for case in _CASES:
+        verdict = "the rule holds" if table[case] else "the rule fails"
+        lines.append(f"({case[0]}, {case[1]}): {_CASE_TEXT[case]}; {verdict}, class {table[case]}.")
+    lines.append(f"Class-1 cases: {_cases_text(ones)}.")
+    units = _truth_table_units(op, spec.arch.hidden)
+    if units[0].name is None:
+        lines.append(
+            "One hidden unit per class-1 case, a matched filter: +1 on an input that must be 1, -1 on one that must be 0, bias 1 - (inputs that must be 1)."
+        )
+    else:
+        lines.append(
+            f"{len(ones)} class-1 cases need more than {len(units)} matched filters, so merge them: unit A covers the cases with fA = 1, unit B the cases with fB = 1."
+        )
+    for i, unit in enumerate(units):
+        row, bias, relu = _format_tensor(hid[i], 0), _format_number(hid_b[i]), _relu_text(hid[i], hid_b[i])
+        if unit.name is None:
+            case = unit.cases[0]
+            must = " and ".join(f"{'AB'[j]} must be {f}" for j, f in enumerate(case))
+            lines.append(
+                f"Unit {i + 1} is case ({case[0]}, {case[1]}): {must}, so hid_w row {row}, hid_b 1 - {sum(case)} = {bias}; h{i + 1} = {relu}, which is 1 only at ({case[0]}, {case[1]})."
+            )
+        else:
+            lines.append(
+                f'Unit {i + 1} is "{unit.name}": the class-1 cases with f{unit.name} = 1 are {_cases_text(unit.cases)}, so h{i + 1} = {relu}, hid_w row {row}, hid_b {bias}.'
+            )
+    if units[0].name is not None:
+        zero = ", ".join(f"({fa}, {fb})" for fa, fb in _CASES if not table[(fa, fb)])
+        lines.append(f"Together they are 0 only at {zero}, the one class-0 case.")
+    return lines
+
+
+def _compose(spec: TaskSpec, rng: random.Random, weights: dict, compose_steps: str) -> list[str]:
+    op = spec.params["op"]
     hid, hid_b, out_w = weights["hid_w"], weights["hid_b"], weights["out_w"]
+    truth_table = compose_steps == "truth-table"
     lines = ["Step 1: one matched filter per pattern, each with its own bias."]
     for name, key in (("A", "a"), ("B", "b")):
         lines += _filter_lines(spec.params[key], spec, name, rng)
@@ -226,31 +327,40 @@ def _compose(spec: TaskSpec, rng: random.Random, weights: dict) -> list[str]:
         "Step 2: pooling.",
         _positions_line(spec),
         "Max pool gives fA and fB, each 1 if that pattern appears somewhere and 0 if not. The empty border ring keeps every placement inside some window.",
-        "Step 3: hidden layer and readout. Write the rule as an OR of conjunctions, one hidden unit per conjunction.",
-        _OP_FORMULA[spec.params["op"]],
     ]
-    for i, row in enumerate(hid):
-        if i < len(units):
-            _, _, relu = _UNIT_ROWS[units[i]]
-            lines.append(
-                f'Unit {i + 1} is "{units[i]}": h{i + 1} = {relu}, hid_w row {_format_tensor(row, 0)}, hid_b {_format_number(hid_b[i])}.'
-            )
-        else:
-            lines.append(f"Unit {i + 1} is unused: hid_w row {_format_tensor(row, 0)}, hid_b 0.")
-    used = _format_tensor(out_w[1], 0)
+    if truth_table:
+        lines.append(
+            "Step 3: hidden layer and readout. Write the rule's truth table, then one hidden unit per class-1 case."
+        )
+        lines += _truth_table_step_lines(spec, hid, hid_b)
+        used = len(_truth_table_units(op, spec.arch.hidden))
+    else:
+        lines.append(
+            "Step 3: hidden layer and readout. Write the rule as an OR of conjunctions, one hidden unit per conjunction."
+        )
+        lines += _named_step_lines(spec, hid, hid_b)
+        used = len(OP_UNITS[op])
+    lines += [
+        f"Unit {i + 1} is unused: hid_w row {_format_tensor(hid[i], 0)}, hid_b 0." for i in range(used, len(hid))
+    ]
     lines.append(
-        f"Class 1 logit = the sum of the used units (out_w row 1 = {used}). Class 0 logit = 0.5 (out_w row 0 = {_format_tensor(out_w[0], 0)}, out_b = [0.5, 0]). Class 1 wins iff at least one conjunction holds."
+        f"Class 1 logit = the sum of the used units (out_w row 1 = {_format_tensor(out_w[1], 0)}). Class 0 logit = 0.5 (out_w row 0 = {_format_tensor(out_w[0], 0)}, out_b = [0.5, 0]). Class 1 wins iff at least one conjunction holds."
     )
-    lines.append("Check all four cases:")
-    for fa in (0, 1):
-        for fb in (0, 1):
-            h = np.maximum(np.array(hid) @ np.array([fa, fb]) + np.array(hid_b), 0.0)
-            one = float(np.array(out_w)[1] @ h + weights["out_b"][1])
-            zero = float(np.array(out_w)[0] @ h + weights["out_b"][0])
-            units_text = ", ".join(f"h{i + 1}={int(v)}" for i, v in enumerate(h))
-            lines.append(
-                f"fA={fa}, fB={fb}: {units_text}, class 1 = {one:g}, class 0 = {zero:g}, so class {int(one > zero)}."
+    lines.append("Check all four cases against the table:" if truth_table else "Check all four cases:")
+    table = _compose_table(op)
+    for fa, fb in _CASES:
+        h = np.maximum(np.array(hid) @ np.array([fa, fb]) + np.array(hid_b), 0.0)
+        one = float(np.array(out_w)[1] @ h + weights["out_b"][1])
+        zero = float(np.array(out_w)[0] @ h + weights["out_b"][0])
+        if truth_table and int(one > zero) != table[(fa, fb)]:
+            raise ValueError(
+                f"case ({fa}, {fb}) of op {op!r} computes class {int(one > zero)}, the table says {table[(fa, fb)]}"
             )
+        units_text = ", ".join(f"h{i + 1}={int(v)}" for i, v in enumerate(h))
+        tail = ", as the table says." if truth_table else "."
+        lines.append(
+            f"fA={fa}, fB={fb}: {units_text}, class 1 = {one:g}, class 0 = {zero:g}, so class {int(one > zero)}{tail}"
+        )
     return lines
 
 
@@ -294,39 +404,49 @@ def verify_kernel_blocks(record_id: str, text: str, weights: dict) -> None:
         raise ValueError(f"{record_id}: the conv_w blocks of the derivation differ from the weights it writes")
 
 
-def build_derived_weights(spec: TaskSpec) -> dict:
+def build_derived_weights(spec: TaskSpec, compose_steps: str = COMPOSE_STEPS[0]) -> dict:
     """The weights ``build_derivation`` writes: its pattern filters are built from the prompt's legend and its
-    compose readout is an OR of conjunctions over the hidden layer."""
+    compose readout is an OR of conjunctions over the hidden layer, taken from ``OP_UNITS`` for the ``named``
+    steps and from the rule's class-1 cases for ``truth-table``, which also covers a held-out op."""
     weights = build_oracle_weights(spec)
     if spec.family == "compose":
         filters = [_legend_kernel(spec.params[key], spec) for key in ("a", "b")]
         conv_w, conv_b = [[f[0].tolist()] for f in filters], [f[1] for f in filters]
-        return _compose_weights(conv_w, conv_b, OP_UNITS[spec.params["op"]], spec.arch.hidden)
+        if compose_steps == "truth-table":
+            units = _truth_table_units(spec.params["op"], spec.arch.hidden)
+            rows = [(unit.hid_w, unit.hid_b) for unit in units]
+        else:
+            rows = [_UNIT_ROWS[name][:2] for name in OP_UNITS[spec.params["op"]]]
+        return _compose_weights(conv_w, conv_b, rows, spec.arch.hidden)
     if spec.family in ("line", "motif", "dark_motif"):
         kernel, bias = _legend_kernel(spec.params, spec)
         return {**weights, "conv_w": kernel[None, None].tolist(), "conv_b": [bias]}
     return weights
 
 
-def build_derivation(spec: TaskSpec, row_id: str, allow_held_out: bool = False) -> tuple[str, dict]:
-    """The reasoning that derives the weights it returns for ``spec``, with wording picked from ``row_id``; raises
-    on a held-out family or op unless ``allow_held_out``."""
+def build_derivation(
+    spec: TaskSpec, row_id: str, allow_held_out: bool = False, *, compose_steps: str = COMPOSE_STEPS[0]
+) -> tuple[str, dict]:
+    """The reasoning that derives the weights it returns for ``spec``, with wording picked from ``row_id`` and
+    compose's Step 3 written in ``compose_steps`` style; raises on a held-out family or op unless ``allow_held_out``."""
+    if compose_steps not in COMPOSE_STEPS:
+        raise ValueError(f"compose_steps {compose_steps!r} is not one of {COMPOSE_STEPS}")
     if not allow_held_out:
         reject_held_out(spec)
     rng = random.Random(row_id)
-    weights = build_derived_weights(spec)
+    weights = build_derived_weights(spec, compose_steps)
     if spec.family == "count":
         lines = _count(spec, rng)
     elif spec.family == "color":
         lines = _color(spec, rng)
     elif spec.family == "compose":
-        lines = _compose(spec, rng, weights)
+        lines = _compose(spec, rng, weights, compose_steps)
     else:
         lines = _single_pattern(spec, rng)
     return "\n".join(lines) + "\n\n" + _kernel_section(spec, weights), weights
 
 
-def build_row(record: dict, mode: str, allow_held_out: bool = False) -> dict:
+def build_row(record: dict, mode: str, allow_held_out: bool = False, *, compose_steps: str = COMPOSE_STEPS[0]) -> dict:
     """One SFT row for a split record; raises if the assistant turn does not score reward 1.0."""
     spec = TaskSpec.from_json(record["task"])
     if mode == "json-only":
@@ -334,7 +454,7 @@ def build_row(record: dict, mode: str, allow_held_out: bool = False) -> dict:
             reject_held_out(spec)
         answer = f"```json\n{format_weights(json.loads(record['oracle_weights']))}\n```"
     else:
-        derivation, weights = build_derivation(spec, record["id"], allow_held_out)
+        derivation, weights = build_derivation(spec, record["id"], allow_held_out, compose_steps=compose_steps)
         verify_kernel_blocks(record["id"], derivation, weights)
         answer = f"{derivation}\n\n```json\n{format_weights(weights)}\n```"
     result = score_response(spec, answer)
@@ -391,6 +511,9 @@ def main() -> None:
     parser.add_argument("--splits", type=Path, required=True, help="directory written by splits.py")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--mode", default="derivation", choices=MODES)
+    parser.add_argument(
+        "--compose-steps", default=COMPOSE_STEPS[0], choices=COMPOSE_STEPS, help="how compose Step 3 is written"
+    )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--per-family", type=int, default=None)
     parser.add_argument("--seed", type=int, default=0)
@@ -398,7 +521,7 @@ def main() -> None:
     args = parser.parse_args()
 
     records = select_records(_read_split(args.splits, "train"), args.per_family, args.limit, args.seed)
-    rows = [build_row(record, args.mode, args.allow_ood) for record in records]
+    rows = [build_row(record, args.mode, args.allow_ood, compose_steps=args.compose_steps) for record in records]
     other_prompts = read_other_prompts(args.splits, "train")
     reject_overlap(rows, other_prompts)
     args.out.write_text("".join(json.dumps(row) + "\n" for row in rows))

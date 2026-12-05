@@ -51,7 +51,7 @@ _ORIENTATION_TEXT = {
     "diagonal": "along the main diagonal (top-left to bottom-right)",
     "antidiagonal": "along the anti-diagonal (top-right to bottom-left)",
 }
-_OP_TEXT = {
+OP_TEXT = {
     "and": "both A and B appear",
     "or": "A appears, or B appears, or both",
     "and_not": "A appears and B does not",
@@ -203,13 +203,18 @@ def label_image(spec: TaskSpec, image: np.ndarray) -> int:
         a, b = COLORS.index(spec.params["a"]), COLORS.index(spec.params["b"])
         return int(image[a].sum() > image[b].sum())
     found_a, found_b = (is_present(build_mask(p, kernel), image[0]) for p in _primitives(spec))
-    return int(
+    return int(compose_op_value(spec.params["op"], found_a, found_b))
+
+
+def compose_op_value(op: str, found_a: bool, found_b: bool) -> bool:
+    """Whether a compose task's rule ``op`` holds when pattern A is found or not and pattern B is found or not."""
+    return bool(
         {
             "and": found_a and found_b,
             "or": found_a or found_b,
             "and_not": found_a and not found_b,
             "xor": found_a != found_b,
-        }[spec.params["op"]]
+        }[op]
     )
 
 
@@ -438,7 +443,7 @@ def build_prompt(spec: TaskSpec) -> str:
         task = template.format(a=params["a"], b=params["b"])
     elif spec.family == "compose":
         task = (
-            template.format(op=_OP_TEXT[params["op"]])
+            template.format(op=OP_TEXT[params["op"]])
             + f"\nA = {_describe_primitive(params['a'])}\nB = {_describe_primitive(params['b'])}"
         )
     else:
