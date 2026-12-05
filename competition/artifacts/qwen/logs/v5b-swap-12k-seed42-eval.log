@@ -1,0 +1,357 @@
+✓ Initialized. View run at 
+https://modal.com/apps/jackshi/main/ap-GjNz1xbshl7AOn5WA10PVs
+✓ Created objects.
+├── ✓ Uploaded PythonPackage:scripts
+├── ✓ Created Function download_model.
+└── ✓ Created Function generate.
+(MainProcess pid=2) INFO 12-05 08:51:30 [api_utils.py:286] non-default args: {'max_model_len': 16384, 'disable_log_stats': True, 'model': '/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged'}
+(MainProcess pid=2) INFO 12-05 08:51:40 [model.py:733] Resolved architecture: Qwen3ForCausalLM
+(MainProcess pid=2) INFO 12-05 08:51:40 [model.py:2152] Using max model len 16384
+(MainProcess pid=2) INFO 12-05 08:51:40 [scheduler.py:307] Chunked prefill is enabled with max_num_batched_tokens=16384.
+(MainProcess pid=2) INFO 12-05 08:51:41 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=20) INFO 12-05 08:51:44 [core.py:133] Initializing a V1 LLM engine (v0.32.0) with config: model='/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged', speculative_config=None, tokenizer='/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged', skip_tokenizer_init=False, tokenizer_mode=auto, revision=None, tokenizer_revision=None, trust_remote_code=False, dtype=torch.bfloat16, max_seq_len=16384, download_dir=None, load_format=auto, tensor_parallel_size=1, pipeline_parallel_size=1, data_parallel_size=1, decode_context_parallel_size=1, dcp_comm_backend=ag_rs, disable_custom_all_reduce=False, quantization=None, quantization_config=None, enforce_eager=False, aux_output_config=AuxOutputConfig(enable_return_routed_experts=False, max_bytes=None), kv_cache_dtype=auto, device_config=cuda, structured_outputs_config=StructuredOutputsConfig(backend='auto', disable_any_whitespace=False, disable_additional_properties=False, reasoning_parser='', reasoning_parser_plugin='', enable_in_reasoning=False), observability_config=ObservabilityConfig(show_hidden_metrics_for_version=None, otlp_traces_endpoint=None, collect_detailed_traces=None, per_request_spec_decode_metrics='none', kv_cache_metrics=False, kv_cache_metrics_sample=0.01, custom_histogram_buckets=None, cudagraph_metrics=False, enable_layerwise_nvtx_tracing=False, enable_mfu_metrics=False, enable_mm_processor_stats=False, enable_logging_iteration_details=False, jit_monitor_mode='warn', jit_monitor_verbose=False), seed=0, served_model_name=/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged, enable_prefix_caching=True, enable_chunked_prefill=True, pooler_config=None, compilation_config={'mode': <CompilationMode.VLLM_COMPILE: 3>, 'debug_dump_path': None, 'cache_dir': '', 'compile_cache_save_format': 'binary', 'backend': 'inductor', 'custom_ops': ['none'], 'ir_enable_torch_wrap': True, 'splitting_ops': ['vllm::unified_attention_with_output', 'vllm::unified_mla_attention_with_output', 'vllm::mamba_mixer2', 'vllm::mamba_mixer', 'vllm::short_conv', 'vllm::qwen4_exp_ple_short_conv', 'vllm::qwen4_exp_qsa_with_output', 'vllm::qwen4_exp_qsa_prepare_with_output', 'vllm::linear_attention', 'vllm::qwen_gdn_attention_core', 'vllm::qwen_gdn_attention_core_fused_norm_packed', 'vllm::gdn_attention_core_xpu', 'vllm::olmo_hybrid_gdn_full_forward', 'vllm::sparse_attn_indexer', 'vllm::rocm_aiter_sparse_attn_indexer', 'vllm::deepseek_v4_attention', 'vllm::hpc_rope_norm_forward', 'vllm::unified_kv_cache_update', 'vllm::unified_mla_kv_cache_update'], 'compile_mm_encoder': False, 'cudagraph_mm_encoder': False, 'encoder_cudagraph_token_budgets': [], 'encoder_cudagraph_max_vision_items_per_batch': 0, 'encoder_cudagraph_max_frames_per_batch': None, 'cudagraph_decoder_replay': True, 'decoder_replay_cudagraph_capture_sizes': [], 'decoder_replay_trim_threshold': 768, 'compile_sizes': [], 'compile_ranges_endpoints': [16384], 'inductor_compile_config': {'enable_auto_functionalized_v2': False, 'combo_kernels': True, 'benchmark_combo_kernel': True}, 'inductor_passes': {}, 'cudagraph_mode': <CUDAGraphMode.FULL_AND_PIECEWISE: (2, 1)>, 'cudagraph_num_of_warmups': 1, 'cudagraph_capture_sizes': [1, 2, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464, 480, 496, 512], 'cudagraph_copy_inputs': False, 'cudagraph_specialize_lora': True, 'use_inductor_graph_partition': False, 'pass_config': {'fuse_norm_quant': False, 'fuse_act_quant': False, 'fuse_attn_quant': False, 'fuse_allreduce_rms': False, 'enable_qk_norm_rope_fusion': False, 'fuse_rope_kvcache_cat_mla': False, 'fuse_act_padding': False, 'fuse_qk_norm_rope_kvcache': False}, 'max_cudagraph_capture_size': 512, 'dynamic_shapes_config': {'type': <DynamicShapesType.BACKED: 'backed'>, 'evaluate_guards': False, 'assume_32_bit_indexing': False}, 'local_cache_dir': None, 'fast_moe_cold_start': False, 'static_all_moe_layers': []}, kernel_config=KernelConfig(ir_op_priority=IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native']), enable_flashinfer_autotune=True, enable_rocm_segmented_attn_autotune=False, enable_cutedsl_warmup=True, enable_jit_warmup=True, moe_backend='auto', sparse_indexer_topk_backend='auto', linear_backend='auto', linear_backend_per_quant=None)
+(EngineCore pid=20) INFO 12-05 08:51:45 [nccl.py:27] Found nccl from environment variable VLLM_NCCL_SO_PATH=/usr/local/lib/python3.12/dist-packages/nvidia/nccl/lib/libnccl.so.2
+(EngineCore pid=20) INFO 12-05 08:51:46 [parallel_state.py:1906] world_size=1 rank=0 local_rank=0 distributed_init_method=file:///tmp/vllm_dist_f16c2054f22f4b098563355b8d9bfa22 backend=nccl
+(EngineCore pid=20) INFO 12-05 08:51:46 [parallel_state.py:2350] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, PCP rank 0, TP rank 0, ETP rank 0, EP rank N/A, EPLB rank N/A
+(EngineCore pid=20) INFO 12-05 08:51:46 [gpu_worker.py:518] Using V2 Model Runner
+(EngineCore pid=20) INFO 12-05 08:51:48 [model_runner.py:392] Loading model from scratch...
+(EngineCore pid=20) INFO 12-05 08:51:49 [cuda.py:506] Using FLASH_ATTN attention backend out of potential backends: ['FLASH_ATTN', 'FLASHINFER', 'TRITON_ATTN', 'FLEX_ATTENTION'].
+(EngineCore pid=20) INFO 12-05 08:51:49 [flash_attn.py:1117] Using FlashAttention version 3
+(EngineCore pid=20) INFO 12-05 08:51:49 [base_loader.py:82] Initializing model took 1.651387 seconds
+(EngineCore pid=20) INFO 12-05 08:51:49 [weight_utils.py:1108] Filesystem type for checkpoints: 9P. Checkpoint size: 7.49 GiB. Available RAM: 1017.14 GiB.
+(EngineCore pid=20) INFO 12-05 08:51:49 [weight_utils.py:1131] Auto-prefetch is disabled because the filesystem (9P) is not a recognized network FS (NFS/Lustre). If you want to force prefetching, start vLLM with --safetensors-load-strategy=prefetch.
+(EngineCore pid=20) INFO 12-05 08:51:52 [default_loader.py:501] Loading weights took 2.88 seconds
+(EngineCore pid=20) INFO 12-05 08:51:54 [model_runner.py:424] Model loading took 7.64 GiB memory and 6.425399 seconds
+(EngineCore pid=20) INFO 12-05 08:51:54 [topk_topp_sampler.py:124] Using FlashInfer for top-p & top-k sampling.
+(EngineCore pid=20) INFO 12-05 08:51:54 [utils.py:347] Using LBNHC KV cache layout.
+(EngineCore pid=20) INFO 12-05 08:51:55 [monitor.py:40] [backbone] Starting torch.compile
+(EngineCore pid=20) INFO 12-05 08:52:02 [backends.py:1104] [backbone] Using cache directory: /root/.cache/vllm/torch_compile_cache/093e4b9cde/rank_0_0/backbone for vLLM's torch.compile
+(EngineCore pid=20) INFO 12-05 08:52:02 [backends.py:1166] [backbone] Dynamo bytecode transform time: 6.91 s
+(MainProcess pid=2) INFO 12-05 08:52:14 [api_utils.py:286] non-default args: {'max_model_len': 16384, 'disable_log_stats': True, 'model': '/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged'}
+(EngineCore pid=20) INFO 12-05 08:52:23 [backends.py:398] [backbone] Compiling a graph for compile range (1, 16384) takes 21.52 s
+(MainProcess pid=2) INFO 12-05 08:52:25 [model.py:733] Resolved architecture: Qwen3ForCausalLM
+(MainProcess pid=2) INFO 12-05 08:52:25 [model.py:2152] Using max model len 16384
+(MainProcess pid=2) INFO 12-05 08:52:25 [scheduler.py:307] Chunked prefill is enabled with max_num_batched_tokens=16384.
+(MainProcess pid=2) INFO 12-05 08:52:25 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=20) INFO 12-05 08:52:28 [backends.py:927] collected artifacts: 37 entries, 3 artifacts, 5912909 bytes total
+(EngineCore pid=20) INFO 12-05 08:52:28 [decorators.py:743] [backbone] saved AOT compiled function to /root/.cache/vllm/torch_compile_cache/torch_aot_compile/b8192907b5aff7d978160e3c9c9043f4cdf930d96b8fc01c758d40dd43cff5a6/rank_0_0/model
+(EngineCore pid=20) INFO 12-05 08:52:28 [monitor.py:62] [backbone] torch.compile took 32.90 s in total
+(EngineCore pid=20) INFO 12-05 08:52:28 [monitor.py:91] [backbone] Initial profiling/warmup run took 0.23 s
+(EngineCore pid=20) INFO 12-05 08:52:29 [core.py:133] Initializing a V1 LLM engine (v0.32.0) with config: model='/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged', speculative_config=None, tokenizer='/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged', skip_tokenizer_init=False, tokenizer_mode=auto, revision=None, tokenizer_revision=None, trust_remote_code=False, dtype=torch.bfloat16, max_seq_len=16384, download_dir=None, load_format=auto, tensor_parallel_size=1, pipeline_parallel_size=1, data_parallel_size=1, decode_context_parallel_size=1, dcp_comm_backend=ag_rs, disable_custom_all_reduce=False, quantization=None, quantization_config=None, enforce_eager=False, aux_output_config=AuxOutputConfig(enable_return_routed_experts=False, max_bytes=None), kv_cache_dtype=auto, device_config=cuda, structured_outputs_config=StructuredOutputsConfig(backend='auto', disable_any_whitespace=False, disable_additional_properties=False, reasoning_parser='', reasoning_parser_plugin='', enable_in_reasoning=False), observability_config=ObservabilityConfig(show_hidden_metrics_for_version=None, otlp_traces_endpoint=None, collect_detailed_traces=None, per_request_spec_decode_metrics='none', kv_cache_metrics=False, kv_cache_metrics_sample=0.01, custom_histogram_buckets=None, cudagraph_metrics=False, enable_layerwise_nvtx_tracing=False, enable_mfu_metrics=False, enable_mm_processor_stats=False, enable_logging_iteration_details=False, jit_monitor_mode='warn', jit_monitor_verbose=False), seed=0, served_model_name=/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged, enable_prefix_caching=True, enable_chunked_prefill=True, pooler_config=None, compilation_config={'mode': <CompilationMode.VLLM_COMPILE: 3>, 'debug_dump_path': None, 'cache_dir': '', 'compile_cache_save_format': 'binary', 'backend': 'inductor', 'custom_ops': ['none'], 'ir_enable_torch_wrap': True, 'splitting_ops': ['vllm::unified_attention_with_output', 'vllm::unified_mla_attention_with_output', 'vllm::mamba_mixer2', 'vllm::mamba_mixer', 'vllm::short_conv', 'vllm::qwen4_exp_ple_short_conv', 'vllm::qwen4_exp_qsa_with_output', 'vllm::qwen4_exp_qsa_prepare_with_output', 'vllm::linear_attention', 'vllm::qwen_gdn_attention_core', 'vllm::qwen_gdn_attention_core_fused_norm_packed', 'vllm::gdn_attention_core_xpu', 'vllm::olmo_hybrid_gdn_full_forward', 'vllm::sparse_attn_indexer', 'vllm::rocm_aiter_sparse_attn_indexer', 'vllm::deepseek_v4_attention', 'vllm::hpc_rope_norm_forward', 'vllm::unified_kv_cache_update', 'vllm::unified_mla_kv_cache_update'], 'compile_mm_encoder': False, 'cudagraph_mm_encoder': False, 'encoder_cudagraph_token_budgets': [], 'encoder_cudagraph_max_vision_items_per_batch': 0, 'encoder_cudagraph_max_frames_per_batch': None, 'cudagraph_decoder_replay': True, 'decoder_replay_cudagraph_capture_sizes': [], 'decoder_replay_trim_threshold': 768, 'compile_sizes': [], 'compile_ranges_endpoints': [16384], 'inductor_compile_config': {'enable_auto_functionalized_v2': False, 'combo_kernels': True, 'benchmark_combo_kernel': True}, 'inductor_passes': {}, 'cudagraph_mode': <CUDAGraphMode.FULL_AND_PIECEWISE: (2, 1)>, 'cudagraph_num_of_warmups': 1, 'cudagraph_capture_sizes': [1, 2, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464, 480, 496, 512], 'cudagraph_copy_inputs': False, 'cudagraph_specialize_lora': True, 'use_inductor_graph_partition': False, 'pass_config': {'fuse_norm_quant': False, 'fuse_act_quant': False, 'fuse_attn_quant': False, 'fuse_allreduce_rms': False, 'enable_qk_norm_rope_fusion': False, 'fuse_rope_kvcache_cat_mla': False, 'fuse_act_padding': False, 'fuse_qk_norm_rope_kvcache': False}, 'max_cudagraph_capture_size': 512, 'dynamic_shapes_config': {'type': <DynamicShapesType.BACKED: 'backed'>, 'evaluate_guards': False, 'assume_32_bit_indexing': False}, 'local_cache_dir': None, 'fast_moe_cold_start': False, 'static_all_moe_layers': []}, kernel_config=KernelConfig(ir_op_priority=IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native']), enable_flashinfer_autotune=True, enable_rocm_segmented_attn_autotune=False, enable_cutedsl_warmup=True, enable_jit_warmup=True, moe_backend='auto', sparse_indexer_topk_backend='auto', linear_backend='auto', linear_backend_per_quant=None)
+(EngineCore pid=20) INFO 12-05 08:52:29 [nccl.py:27] Found nccl from environment variable VLLM_NCCL_SO_PATH=/usr/local/lib/python3.12/dist-packages/nvidia/nccl/lib/libnccl.so.2
+(EngineCore pid=20) INFO 12-05 08:52:31 [parallel_state.py:2350] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, PCP rank 0, TP rank 0, ETP rank 0, EP rank N/A, EPLB rank N/A
+(EngineCore pid=20) INFO 12-05 08:52:31 [gpu_worker.py:518] Using V2 Model Runner
+(EngineCore pid=20) INFO 12-05 08:52:34 [weight_utils.py:1131] Auto-prefetch is disabled because the filesystem (9P) is not a recognized network FS (NFS/Lustre). If you want to force prefetching, start vLLM with --safetensors-load-strategy=prefetch.
+(EngineCore pid=20) INFO 12-05 08:52:37 [model_runner.py:1127] Graph capturing finished in 6 secs, took 0.59 GiB
+(EngineCore pid=20) INFO 12-05 08:52:37 [default_loader.py:501] Loading weights took 3.24 seconds
+(EngineCore pid=20) INFO 12-05 08:52:37 [gpu_worker.py:759] Available KV cache memory: 62.24 GiB
+(EngineCore pid=20) INFO 12-05 08:52:37 [gpu_worker.py:774] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9200 is equivalent to --gpu-memory-utilization=0.9086 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.9314. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+(EngineCore pid=20) INFO 12-05 08:52:37 [kv_cache_utils.py:2327] GPU KV cache size: 453,216 tokens, Maximum concurrency for 16,384 tokens per request: 27.66x
+(EngineCore pid=20) INFO 12-05 08:52:38 [kernel_warmup.py:176] JIT kernel warmup starting.
+(EngineCore pid=20) INFO 12-05 08:52:38 [kernel_warmup.py:189] JIT kernel warmup finished in 0.00s.
+(EngineCore pid=20) INFO 12-05 08:52:38 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=20) INFO 12-05 08:52:38 [kernel_warmup.py:460] Using FlashInfer autotune cache file: /root/.cache/vllm/flashinfer_autotune_cache/0.7.0.post1/90a/278dbc35eb920d5cb963e06d1ac621af5074e0878a788b1f69cd18cf5774c3bd/autotune_configs_dp0_rank0.json
+2026-12-05 08:52:38,158 - INFO - autotuner.py:1046 - flashinfer.jit: [Autotuner]: Autotuning process starts ...
+(EngineCore pid=20) INFO 12-05 08:52:38 [kernel_warmup.py:367] Running FlashInfer autotune with 16384 tokens and token buckets (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096, 8192, 16384).
+2026-12-05 08:52:38,189 - INFO - autotuner.py:1069 - flashinfer.jit: [Autotuner]: Autotuning process ends
+(EngineCore pid=20) INFO 12-05 08:52:38 [model_runner.py:424] Model loading took 7.64 GiB memory and 6.192736 seconds
+(EngineCore pid=20) INFO 12-05 08:52:38 [topk_topp_sampler.py:124] Using FlashInfer for top-p & top-k sampling.
+(EngineCore pid=20) INFO 12-05 08:52:38 [utils.py:347] Using LBNHC KV cache layout.
+(EngineCore pid=20) INFO 12-05 08:52:40 [monitor.py:40] [backbone] Starting torch.compile
+(EngineCore pid=20) INFO 12-05 08:52:47 [model_runner.py:1127] Graph capturing finished in 6 secs, took 0.44 GiB
+(EngineCore pid=20) INFO 12-05 08:52:47 [gpu_worker.py:971] CUDA graph pool memory: 0.44 GiB (actual), 0.9 GiB (estimated), difference: 0.46 GiB (104.9%).
+(EngineCore pid=20) INFO 12-05 08:52:47 [gpu_worker.py:1034] Free memory on device (78.56/79.19 GiB) on startup. Desired GPU memory utilization is (0.92, 72.86 GiB). Actual usage is 8.54 GiB for consumed memory (weights + non-torch), 2.08 GiB for peak activation, and 0.44 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=66199410422` (61.65 GiB) to fit into requested memory, or `--kv-cache-memory=72323673600` (67.36 GiB) to fully utilize gpu memory. Current kv cache memory in use is 62.24 GiB.
+(EngineCore pid=20) INFO 12-05 08:52:47 [backends.py:1104] [backbone] Using cache directory: /root/.cache/vllm/torch_compile_cache/093e4b9cde/rank_0_0/backbone for vLLM's torch.compile
+(EngineCore pid=20) INFO 12-05 08:52:47 [jit_monitor.py:84] Kernel JIT monitor activated; monitored JIT compilations during inference will use mode=warn.
+(EngineCore pid=20) INFO 12-05 08:52:47 [backends.py:1166] [backbone] Dynamo bytecode transform time: 7.68 s
+(EngineCore pid=20) INFO 12-05 08:52:48 [core.py:395] init engine (profile, create kv cache, warmup model) took 54.22 s (compilation: 32.90 s)
+(EngineCore pid=20) INFO 12-05 08:52:48 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(MainProcess pid=2) INFO 12-05 08:52:49 [hf.py:648] Detected the chat template content format to be 'string'. You can set `--chat-template-content-format` to override this.
+(EngineCore pid=20) WARNING 12-05 08:52:50 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _topp_sb_mask_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=20) WARNING 12-05 08:52:51 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _gumbel_sample_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=20) WARNING 12-05 08:52:52 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _topk_topp_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=20) INFO 12-05 08:53:16 [decorators.py:743] [backbone] saved AOT compiled function to /root/.cache/vllm/torch_compile_cache/torch_aot_compile/b8192907b5aff7d978160e3c9c9043f4cdf930d96b8fc01c758d40dd43cff5a6/rank_0_0/model
+(EngineCore pid=20) INFO 12-05 08:53:16 [monitor.py:62] [backbone] torch.compile took 36.60 s in total
+(EngineCore pid=20) INFO 12-05 08:53:16 [monitor.py:91] [backbone] Initial profiling/warmup run took 0.24 s
+(MainProcess pid=2) INFO 12-05 08:53:22 [utils.py:628] [shutdown] Process manager: send sigterm to process EngineCore
+(EngineCore pid=20) INFO 12-05 08:53:22 [core.py:1454] [shutdown] EngineCore: trigger received signal=SIGTERM
+(EngineCore pid=20) INFO 12-05 08:53:22 [core.py:1635] [shutdown] EngineCore: start mode=abort timeout=0s
+(EngineCore pid=20) INFO 12-05 08:53:22 [core.py:1666] [shutdown] EngineCore: request processing complete; starting resource teardown
+(EngineCore pid=20) INFO 12-05 08:53:22 [core.py:1499] [shutdown] EngineCore: exiting busy loop
+(MainProcess pid=2) INFO 12-05 08:53:24 [model.py:2152] Using max model len 16384
+(MainProcess pid=2) INFO 12-05 08:53:24 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=20) INFO 12-05 08:53:24 [model_runner.py:1127] Graph capturing finished in 6 secs, took 0.59 GiB
+(EngineCore pid=20) INFO 12-05 08:53:25 [gpu_worker.py:759] Available KV cache memory: 62.24 GiB
+(EngineCore pid=20) INFO 12-05 08:53:25 [gpu_worker.py:774] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9200 is equivalent to --gpu-memory-utilization=0.9086 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.9314. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+(EngineCore pid=20) INFO 12-05 08:53:25 [kv_cache_utils.py:2327] GPU KV cache size: 453,216 tokens, Maximum concurrency for 16,384 tokens per request: 27.66x
+(EngineCore pid=20) INFO 12-05 08:53:25 [kernel_warmup.py:176] JIT kernel warmup starting.
+(EngineCore pid=20) INFO 12-05 08:53:25 [kernel_warmup.py:189] JIT kernel warmup finished in 0.00s.
+(EngineCore pid=20) INFO 12-05 08:53:25 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=20) INFO 12-05 08:53:25 [kernel_warmup.py:460] Using FlashInfer autotune cache file: /root/.cache/vllm/flashinfer_autotune_cache/0.7.0.post1/90a/278dbc35eb920d5cb963e06d1ac621af5074e0878a788b1f69cd18cf5774c3bd/autotune_configs_dp0_rank0.json
+2026-12-05 08:53:25,522 - INFO - autotuner.py:1046 - flashinfer.jit: [Autotuner]: Autotuning process starts ...
+(EngineCore pid=20) INFO 12-05 08:53:25 [kernel_warmup.py:367] Running FlashInfer autotune with 16384 tokens and token buckets (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096, 8192, 16384).
+2026-12-05 08:53:25,563 - INFO - autotuner.py:1069 - flashinfer.jit: [Autotuner]: Autotuning process ends
+(EngineCore pid=223) INFO 12-05 08:53:26 [core.py:133] Initializing a V1 LLM engine (v0.32.0) with config: model='/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged', speculative_config=None, tokenizer='/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged', skip_tokenizer_init=False, tokenizer_mode=auto, revision=None, tokenizer_revision=None, trust_remote_code=False, dtype=torch.bfloat16, max_seq_len=16384, download_dir=None, load_format=auto, tensor_parallel_size=1, pipeline_parallel_size=1, data_parallel_size=1, decode_context_parallel_size=1, dcp_comm_backend=ag_rs, disable_custom_all_reduce=False, quantization=None, quantization_config=None, enforce_eager=False, aux_output_config=AuxOutputConfig(enable_return_routed_experts=False, max_bytes=None), kv_cache_dtype=auto, device_config=cuda, structured_outputs_config=StructuredOutputsConfig(backend='auto', disable_any_whitespace=False, disable_additional_properties=False, reasoning_parser='', reasoning_parser_plugin='', enable_in_reasoning=False), observability_config=ObservabilityConfig(show_hidden_metrics_for_version=None, otlp_traces_endpoint=None, collect_detailed_traces=None, per_request_spec_decode_metrics='none', kv_cache_metrics=False, kv_cache_metrics_sample=0.01, custom_histogram_buckets=None, cudagraph_metrics=False, enable_layerwise_nvtx_tracing=False, enable_mfu_metrics=False, enable_mm_processor_stats=False, enable_logging_iteration_details=False, jit_monitor_mode='warn', jit_monitor_verbose=False), seed=0, served_model_name=/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged, enable_prefix_caching=True, enable_chunked_prefill=True, pooler_config=None, compilation_config={'mode': <CompilationMode.VLLM_COMPILE: 3>, 'debug_dump_path': None, 'cache_dir': '', 'compile_cache_save_format': 'binary', 'backend': 'inductor', 'custom_ops': ['none'], 'ir_enable_torch_wrap': True, 'splitting_ops': ['vllm::unified_attention_with_output', 'vllm::unified_mla_attention_with_output', 'vllm::mamba_mixer2', 'vllm::mamba_mixer', 'vllm::short_conv', 'vllm::qwen4_exp_ple_short_conv', 'vllm::qwen4_exp_qsa_with_output', 'vllm::qwen4_exp_qsa_prepare_with_output', 'vllm::linear_attention', 'vllm::qwen_gdn_attention_core', 'vllm::qwen_gdn_attention_core_fused_norm_packed', 'vllm::gdn_attention_core_xpu', 'vllm::olmo_hybrid_gdn_full_forward', 'vllm::sparse_attn_indexer', 'vllm::rocm_aiter_sparse_attn_indexer', 'vllm::deepseek_v4_attention', 'vllm::hpc_rope_norm_forward', 'vllm::unified_kv_cache_update', 'vllm::unified_mla_kv_cache_update'], 'compile_mm_encoder': False, 'cudagraph_mm_encoder': False, 'encoder_cudagraph_token_budgets': [], 'encoder_cudagraph_max_vision_items_per_batch': 0, 'encoder_cudagraph_max_frames_per_batch': None, 'cudagraph_decoder_replay': True, 'decoder_replay_cudagraph_capture_sizes': [], 'decoder_replay_trim_threshold': 768, 'compile_sizes': [], 'compile_ranges_endpoints': [16384], 'inductor_compile_config': {'enable_auto_functionalized_v2': False, 'combo_kernels': True, 'benchmark_combo_kernel': True}, 'inductor_passes': {}, 'cudagraph_mode': <CUDAGraphMode.FULL_AND_PIECEWISE: (2, 1)>, 'cudagraph_num_of_warmups': 1, 'cudagraph_capture_sizes': [1, 2, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464, 480, 496, 512], 'cudagraph_copy_inputs': False, 'cudagraph_specialize_lora': True, 'use_inductor_graph_partition': False, 'pass_config': {'fuse_norm_quant': False, 'fuse_act_quant': False, 'fuse_attn_quant': False, 'fuse_allreduce_rms': False, 'enable_qk_norm_rope_fusion': False, 'fuse_rope_kvcache_cat_mla': False, 'fuse_act_padding': False, 'fuse_qk_norm_rope_kvcache': False}, 'max_cudagraph_capture_size': 512, 'dynamic_shapes_config': {'type': <DynamicShapesType.BACKED: 'backed'>, 'evaluate_guards': False, 'assume_32_bit_indexing': False}, 'local_cache_dir': None, 'fast_moe_cold_start': False, 'static_all_moe_layers': []}, kernel_config=KernelConfig(ir_op_priority=IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native']), enable_flashinfer_autotune=True, enable_rocm_segmented_attn_autotune=False, enable_cutedsl_warmup=True, enable_jit_warmup=True, moe_backend='auto', sparse_indexer_topk_backend='auto', linear_backend='auto', linear_backend_per_quant=None)
+(EngineCore pid=223) INFO 12-05 08:53:27 [nccl.py:27] Found nccl from environment variable VLLM_NCCL_SO_PATH=/usr/local/lib/python3.12/dist-packages/nvidia/nccl/lib/libnccl.so.2
+(EngineCore pid=223) INFO 12-05 08:53:28 [parallel_state.py:1906] world_size=1 rank=0 local_rank=0 distributed_init_method=file:///tmp/vllm_dist_50249d2bc5be4ea1a12234ce049751d6 backend=nccl
+(EngineCore pid=223) INFO 12-05 08:53:28 [parallel_state.py:2350] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, PCP rank 0, TP rank 0, ETP rank 0, EP rank N/A, EPLB rank N/A
+(EngineCore pid=223) INFO 12-05 08:53:28 [gpu_worker.py:518] Using V2 Model Runner
+(EngineCore pid=223) INFO 12-05 08:53:30 [weight_utils.py:1108] Filesystem type for checkpoints: 9P. Checkpoint size: 7.49 GiB. Available RAM: 1016.84 GiB.
+(EngineCore pid=223) INFO 12-05 08:53:30 [weight_utils.py:1131] Auto-prefetch is disabled because the filesystem (9P) is not a recognized network FS (NFS/Lustre). If you want to force prefetching, start vLLM with --safetensors-load-strategy=prefetch.
+(EngineCore pid=223) INFO 12-05 08:53:34 [topk_topp_sampler.py:124] Using FlashInfer for top-p & top-k sampling.
+(EngineCore pid=223) INFO 12-05 08:53:34 [utils.py:347] Using LBNHC KV cache layout.
+(EngineCore pid=20) INFO 12-05 08:53:35 [model_runner.py:1127] Graph capturing finished in 7 secs, took 0.44 GiB
+(EngineCore pid=20) INFO 12-05 08:53:35 [gpu_worker.py:971] CUDA graph pool memory: 0.44 GiB (actual), 0.9 GiB (estimated), difference: 0.46 GiB (104.9%).
+(EngineCore pid=20) INFO 12-05 08:53:35 [gpu_worker.py:1034] Free memory on device (78.68/79.19 GiB) on startup. Desired GPU memory utilization is (0.92, 72.86 GiB). Actual usage is 8.54 GiB for consumed memory (weights + non-torch), 2.08 GiB for peak activation, and 0.44 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=66199410422` (61.65 GiB) to fit into requested memory, or `--kv-cache-memory=72449502720` (67.47 GiB) to fully utilize gpu memory. Current kv cache memory in use is 62.24 GiB.
+(EngineCore pid=223) INFO 12-05 08:53:35 [caching.py:342] reconstructed serializable fn from standalone compile artifacts. num_artifacts=3 num_submods=37
+(EngineCore pid=223) INFO 12-05 08:53:35 [decorators.py:319] [backbone] Directly load AOT compilation from path /root/.cache/vllm/torch_compile_cache/torch_aot_compile/b8192907b5aff7d978160e3c9c9043f4cdf930d96b8fc01c758d40dd43cff5a6/rank_0_0/model
+(EngineCore pid=223) INFO 12-05 08:53:35 [monitor.py:62] [backbone] torch.compile took 0.73 s in total
+(EngineCore pid=223) INFO 12-05 08:53:36 [monitor.py:91] [backbone] Initial profiling/warmup run took 0.23 s
+(EngineCore pid=20) INFO 12-05 08:53:36 [jit_monitor.py:84] Kernel JIT monitor activated; monitored JIT compilations during inference will use mode=warn.
+(EngineCore pid=20) INFO 12-05 08:53:36 [core.py:395] init engine (profile, create kv cache, warmup model) took 58.15 s (compilation: 36.60 s)
+(EngineCore pid=20) INFO 12-05 08:53:36 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(MainProcess pid=2) INFO 12-05 08:53:37 [hf.py:648] Detected the chat template content format to be 'string'. You can set `--chat-template-content-format` to override this.
+(EngineCore pid=20) WARNING 12-05 08:53:39 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _gumbel_sample_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=223) INFO 12-05 08:53:45 [model_runner.py:1127] Graph capturing finished in 7 secs, took 0.59 GiB
+(EngineCore pid=223) INFO 12-05 08:53:45 [gpu_worker.py:759] Available KV cache memory: 62.24 GiB
+(EngineCore pid=223) INFO 12-05 08:53:45 [gpu_worker.py:774] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9200 is equivalent to --gpu-memory-utilization=0.9086 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.9314. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+(EngineCore pid=223) INFO 12-05 08:53:45 [kv_cache_utils.py:2327] GPU KV cache size: 453,216 tokens, Maximum concurrency for 16,384 tokens per request: 27.66x
+(EngineCore pid=223) INFO 12-05 08:53:46 [kernel_warmup.py:176] JIT kernel warmup starting.
+(EngineCore pid=223) INFO 12-05 08:53:46 [kernel_warmup.py:189] JIT kernel warmup finished in 0.00s.
+(EngineCore pid=223) INFO 12-05 08:53:46 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=223) INFO 12-05 08:53:46 [kernel_warmup.py:460] Using FlashInfer autotune cache file: /root/.cache/vllm/flashinfer_autotune_cache/0.7.0.post1/90a/278dbc35eb920d5cb963e06d1ac621af5074e0878a788b1f69cd18cf5774c3bd/autotune_configs_dp0_rank0.json
+2026-12-05 08:53:46,163 - INFO - autotuner.py:1046 - flashinfer.jit: [Autotuner]: Autotuning process starts ...
+(EngineCore pid=223) INFO 12-05 08:53:46 [kernel_warmup.py:367] Running FlashInfer autotune with 16384 tokens and token buckets (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096, 8192, 16384).
+2026-12-05 08:53:46,189 - INFO - autotuner.py:1069 - flashinfer.jit: [Autotuner]: Autotuning process ends
+(EngineCore pid=223) INFO 12-05 08:53:53 [model_runner.py:1127] Graph capturing finished in 7 secs, took 0.44 GiB
+(EngineCore pid=223) INFO 12-05 08:53:53 [gpu_worker.py:971] CUDA graph pool memory: 0.44 GiB (actual), 0.9 GiB (estimated), difference: 0.46 GiB (104.9%).
+(EngineCore pid=223) INFO 12-05 08:53:53 [gpu_worker.py:1034] Free memory on device (78.56/79.19 GiB) on startup. Desired GPU memory utilization is (0.92, 72.86 GiB). Actual usage is 8.54 GiB for consumed memory (weights + non-torch), 2.08 GiB for peak activation, and 0.44 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=66199410422` (61.65 GiB) to fit into requested memory, or `--kv-cache-memory=72323673600` (67.36 GiB) to fully utilize gpu memory. Current kv cache memory in use is 62.24 GiB.
+(EngineCore pid=223) INFO 12-05 08:53:53 [jit_monitor.py:84] Kernel JIT monitor activated; monitored JIT compilations during inference will use mode=warn.
+(EngineCore pid=223) INFO 12-05 08:53:54 [core.py:395] init engine (profile, create kv cache, warmup model) took 20.47 s (compilation: 0.73 s)
+(EngineCore pid=223) INFO 12-05 08:53:54 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=223) WARNING 12-05 08:53:54 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _topp_sb_mask_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=223) WARNING 12-05 08:53:54 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _gumbel_sample_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(MainProcess pid=2) INFO 12-05 08:54:17 [utils.py:628] [shutdown] Process manager: send sigterm to process EngineCore
+(EngineCore pid=20) INFO 12-05 08:54:17 [core.py:1454] [shutdown] EngineCore: trigger received signal=SIGTERM
+(EngineCore pid=20) INFO 12-05 08:54:17 [core.py:1635] [shutdown] EngineCore: start mode=abort timeout=0s
+(EngineCore pid=20) INFO 12-05 08:54:17 [core.py:1666] [shutdown] EngineCore: request processing complete; starting resource teardown
+(EngineCore pid=20) INFO 12-05 08:54:17 [core.py:1499] [shutdown] EngineCore: exiting busy loop
+(MainProcess pid=2) INFO 12-05 08:54:19 [api_utils.py:286] non-default args: {'max_model_len': 16384, 'disable_log_stats': True, 'model': '/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged'}
+(MainProcess pid=2) INFO 12-05 08:54:19 [model.py:733] Resolved architecture: Qwen3ForCausalLM
+(MainProcess pid=2) INFO 12-05 08:54:19 [model.py:2152] Using max model len 16384
+(MainProcess pid=2) INFO 12-05 08:54:19 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=223) INFO 12-05 08:54:23 [parallel_state.py:1906] world_size=1 rank=0 local_rank=0 distributed_init_method=file:///tmp/vllm_dist_c474573c5d3d4cef880bf2f4fa79cddc backend=nccl
+(EngineCore pid=223) INFO 12-05 08:54:23 [parallel_state.py:2350] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, PCP rank 0, TP rank 0, ETP rank 0, EP rank N/A, EPLB rank N/A
+(EngineCore pid=223) INFO 12-05 08:54:23 [gpu_worker.py:518] Using V2 Model Runner
+(EngineCore pid=223) INFO 12-05 08:54:24 [model_runner.py:392] Loading model from scratch...
+(EngineCore pid=223) INFO 12-05 08:54:25 [cuda.py:506] Using FLASH_ATTN attention backend out of potential backends: ['FLASH_ATTN', 'FLASHINFER', 'TRITON_ATTN', 'FLEX_ATTENTION'].
+(EngineCore pid=223) INFO 12-05 08:54:25 [flash_attn.py:1117] Using FlashAttention version 3
+(EngineCore pid=223) INFO 12-05 08:54:26 [base_loader.py:82] Initializing model took 1.529184 seconds
+(EngineCore pid=223) INFO 12-05 08:54:26 [weight_utils.py:1108] Filesystem type for checkpoints: 9P. Checkpoint size: 7.49 GiB. Available RAM: 1016.86 GiB.
+(EngineCore pid=223) INFO 12-05 08:54:26 [weight_utils.py:1131] Auto-prefetch is disabled because the filesystem (9P) is not a recognized network FS (NFS/Lustre). If you want to force prefetching, start vLLM with --safetensors-load-strategy=prefetch.
+(EngineCore pid=223) INFO 12-05 08:54:27 [default_loader.py:501] Loading weights took 1.37 seconds
+(EngineCore pid=223) INFO 12-05 08:54:28 [utils.py:347] Using LBNHC KV cache layout.
+(MainProcess pid=2) INFO 12-05 08:54:29 [utils.py:628] [shutdown] Process manager: send sigterm to process EngineCore
+(EngineCore pid=223) INFO 12-05 08:54:29 [core.py:1454] [shutdown] EngineCore: trigger received signal=SIGTERM
+(EngineCore pid=223) INFO 12-05 08:54:29 [core.py:1635] [shutdown] EngineCore: start mode=abort timeout=0s
+(EngineCore pid=223) INFO 12-05 08:54:29 [core.py:1666] [shutdown] EngineCore: request processing complete; starting resource teardown
+(EngineCore pid=223) INFO 12-05 08:54:29 [core.py:1499] [shutdown] EngineCore: exiting busy loop
+(EngineCore pid=223) INFO 12-05 08:54:30 [caching.py:342] reconstructed serializable fn from standalone compile artifacts. num_artifacts=3 num_submods=37
+(EngineCore pid=223) INFO 12-05 08:54:30 [decorators.py:319] [backbone] Directly load AOT compilation from path /root/.cache/vllm/torch_compile_cache/torch_aot_compile/b8192907b5aff7d978160e3c9c9043f4cdf930d96b8fc01c758d40dd43cff5a6/rank_0_0/model
+(EngineCore pid=223) INFO 12-05 08:54:30 [monitor.py:62] [backbone] torch.compile took 0.83 s in total
+(EngineCore pid=223) INFO 12-05 08:54:30 [monitor.py:91] [backbone] Initial profiling/warmup run took 0.23 s
+(MainProcess pid=2) INFO 12-05 08:54:31 [api_utils.py:286] non-default args: {'max_model_len': 16384, 'disable_log_stats': True, 'model': '/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged'}
+(MainProcess pid=2) INFO 12-05 08:54:31 [model.py:733] Resolved architecture: Qwen3ForCausalLM
+(MainProcess pid=2) INFO 12-05 08:54:31 [model.py:2152] Using max model len 16384
+(MainProcess pid=2) INFO 12-05 08:54:31 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=324) INFO 12-05 08:54:36 [gpu_worker.py:518] Using V2 Model Runner
+(EngineCore pid=223) INFO 12-05 08:54:37 [model_runner.py:1127] Graph capturing finished in 6 secs, took 0.59 GiB
+(EngineCore pid=324) INFO 12-05 08:54:37 [model_runner.py:392] Loading model from scratch...
+(EngineCore pid=223) INFO 12-05 08:54:37 [gpu_worker.py:759] Available KV cache memory: 62.24 GiB
+(EngineCore pid=223) INFO 12-05 08:54:37 [gpu_worker.py:774] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9200 is equivalent to --gpu-memory-utilization=0.9086 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.9314. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+(EngineCore pid=223) INFO 12-05 08:54:37 [kv_cache_utils.py:2327] GPU KV cache size: 453,216 tokens, Maximum concurrency for 16,384 tokens per request: 27.66x
+(EngineCore pid=223) INFO 12-05 08:54:38 [kernel_warmup.py:176] JIT kernel warmup starting.
+(EngineCore pid=223) INFO 12-05 08:54:38 [kernel_warmup.py:189] JIT kernel warmup finished in 0.00s.
+(EngineCore pid=223) INFO 12-05 08:54:38 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=223) INFO 12-05 08:54:38 [kernel_warmup.py:460] Using FlashInfer autotune cache file: /root/.cache/vllm/flashinfer_autotune_cache/0.7.0.post1/90a/278dbc35eb920d5cb963e06d1ac621af5074e0878a788b1f69cd18cf5774c3bd/autotune_configs_dp0_rank0.json
+2026-12-05 08:54:38,171 - INFO - autotuner.py:1046 - flashinfer.jit: [Autotuner]: Autotuning process starts ...
+(EngineCore pid=223) INFO 12-05 08:54:38 [kernel_warmup.py:367] Running FlashInfer autotune with 16384 tokens and token buckets (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096, 8192, 16384).
+2026-12-05 08:54:38,233 - INFO - autotuner.py:1069 - flashinfer.jit: [Autotuner]: Autotuning process ends
+(EngineCore pid=324) INFO 12-05 08:54:38 [cuda.py:506] Using FLASH_ATTN attention backend out of potential backends: ['FLASH_ATTN', 'FLASHINFER', 'TRITON_ATTN', 'FLEX_ATTENTION'].
+(EngineCore pid=324) INFO 12-05 08:54:38 [flash_attn.py:1117] Using FlashAttention version 3
+(EngineCore pid=324) INFO 12-05 08:54:38 [base_loader.py:82] Initializing model took 1.352658 seconds
+(EngineCore pid=324) INFO 12-05 08:54:38 [weight_utils.py:1108] Filesystem type for checkpoints: 9P. Checkpoint size: 7.49 GiB. Available RAM: 1016.64 GiB.
+(EngineCore pid=324) INFO 12-05 08:54:38 [weight_utils.py:1131] Auto-prefetch is disabled because the filesystem (9P) is not a recognized network FS (NFS/Lustre). If you want to force prefetching, start vLLM with --safetensors-load-strategy=prefetch.
+(EngineCore pid=324) INFO 12-05 08:54:40 [default_loader.py:501] Loading weights took 1.29 seconds
+(EngineCore pid=324) INFO 12-05 08:54:41 [utils.py:347] Using LBNHC KV cache layout.
+(EngineCore pid=324) INFO 12-05 08:54:43 [decorators.py:319] [backbone] Directly load AOT compilation from path /root/.cache/vllm/torch_compile_cache/torch_aot_compile/b8192907b5aff7d978160e3c9c9043f4cdf930d96b8fc01c758d40dd43cff5a6/rank_0_0/model
+(EngineCore pid=324) INFO 12-05 08:54:43 [monitor.py:62] [backbone] torch.compile took 0.23 s in total
+(EngineCore pid=324) INFO 12-05 08:54:43 [monitor.py:91] [backbone] Initial profiling/warmup run took 0.36 s
+(EngineCore pid=223) INFO 12-05 08:54:46 [gpu_worker.py:971] CUDA graph pool memory: 0.44 GiB (actual), 0.9 GiB (estimated), difference: 0.46 GiB (104.9%).
+(EngineCore pid=223) INFO 12-05 08:54:46 [gpu_worker.py:1034] Free memory on device (78.68/79.19 GiB) on startup. Desired GPU memory utilization is (0.92, 72.86 GiB). Actual usage is 8.54 GiB for consumed memory (weights + non-torch), 2.08 GiB for peak activation, and 0.44 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=66199410422` (61.65 GiB) to fit into requested memory, or `--kv-cache-memory=72449502720` (67.47 GiB) to fully utilize gpu memory. Current kv cache memory in use is 62.24 GiB.
+(EngineCore pid=223) INFO 12-05 08:54:48 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=223) WARNING 12-05 08:54:48 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _topp_sb_step_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=223) WARNING 12-05 08:54:48 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _gumbel_sample_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=324) INFO 12-05 08:54:51 [model_runner.py:1127] Graph capturing finished in 6 secs, took 0.59 GiB
+(EngineCore pid=324) INFO 12-05 08:54:52 [gpu_worker.py:759] Available KV cache memory: 62.24 GiB
+(EngineCore pid=324) INFO 12-05 08:54:52 [gpu_worker.py:774] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9200 is equivalent to --gpu-memory-utilization=0.9086 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.9314. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+(EngineCore pid=324) INFO 12-05 08:54:52 [kv_cache_utils.py:2327] GPU KV cache size: 453,216 tokens, Maximum concurrency for 16,384 tokens per request: 27.66x
+(EngineCore pid=324) INFO 12-05 08:54:52 [kernel_warmup.py:176] JIT kernel warmup starting.
+(EngineCore pid=324) INFO 12-05 08:54:52 [kernel_warmup.py:189] JIT kernel warmup finished in 0.00s.
+(EngineCore pid=324) INFO 12-05 08:54:52 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=324) INFO 12-05 08:54:52 [kernel_warmup.py:460] Using FlashInfer autotune cache file: /root/.cache/vllm/flashinfer_autotune_cache/0.7.0.post1/90a/278dbc35eb920d5cb963e06d1ac621af5074e0878a788b1f69cd18cf5774c3bd/autotune_configs_dp0_rank0.json
+2026-12-05 08:54:52,389 - INFO - autotuner.py:1046 - flashinfer.jit: [Autotuner]: Autotuning process starts ...
+(EngineCore pid=324) INFO 12-05 08:54:52 [kernel_warmup.py:367] Running FlashInfer autotune with 16384 tokens and token buckets (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096, 8192, 16384).
+2026-12-05 08:54:52,412 - INFO - autotuner.py:1069 - flashinfer.jit: [Autotuner]: Autotuning process ends
+(EngineCore pid=324) INFO 12-05 08:55:00 [gpu_worker.py:971] CUDA graph pool memory: 0.44 GiB (actual), 0.9 GiB (estimated), difference: 0.46 GiB (104.9%).
+(EngineCore pid=324) INFO 12-05 08:55:00 [gpu_worker.py:1034] Free memory on device (78.56/79.19 GiB) on startup. Desired GPU memory utilization is (0.92, 72.86 GiB). Actual usage is 8.54 GiB for consumed memory (weights + non-torch), 2.08 GiB for peak activation, and 0.44 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=66199410422` (61.65 GiB) to fit into requested memory, or `--kv-cache-memory=72323673600` (67.36 GiB) to fully utilize gpu memory. Current kv cache memory in use is 62.24 GiB.
+(EngineCore pid=324) INFO 12-05 08:55:01 [jit_monitor.py:84] Kernel JIT monitor activated; monitored JIT compilations during inference will use mode=warn.
+(EngineCore pid=324) INFO 12-05 08:55:01 [core.py:395] init engine (profile, create kv cache, warmup model) took 19.69 s (compilation: 0.23 s)
+(EngineCore pid=324) INFO 12-05 08:55:01 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=324) WARNING 12-05 08:55:01 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _topp_sb_step_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=324) WARNING 12-05 08:55:01 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _topp_sb_mask_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=324) WARNING 12-05 08:55:01 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _gumbel_sample_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(MainProcess pid=2) INFO 12-05 08:55:03 [model.py:2152] Using max model len 16384
+(MainProcess pid=2) INFO 12-05 08:55:04 [scheduler.py:307] Chunked prefill is enabled with max_num_batched_tokens=16384.
+(EngineCore pid=20) INFO 12-05 08:55:08 [nccl.py:27] Found nccl from environment variable VLLM_NCCL_SO_PATH=/usr/local/lib/python3.12/dist-packages/nvidia/nccl/lib/libnccl.so.2
+(EngineCore pid=20) INFO 12-05 08:55:09 [parallel_state.py:1906] world_size=1 rank=0 local_rank=0 distributed_init_method=file:///tmp/vllm_dist_474b4c40dc034288948901f3293ea836 backend=nccl
+(EngineCore pid=20) INFO 12-05 08:55:09 [parallel_state.py:2350] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, PCP rank 0, TP rank 0, ETP rank 0, EP rank N/A, EPLB rank N/A
+(EngineCore pid=20) INFO 12-05 08:55:09 [gpu_worker.py:518] Using V2 Model Runner
+(EngineCore pid=20) INFO 12-05 08:55:10 [model_runner.py:392] Loading model from scratch...
+(EngineCore pid=20) INFO 12-05 08:55:11 [cuda.py:506] Using FLASH_ATTN attention backend out of potential backends: ['FLASH_ATTN', 'FLASHINFER', 'TRITON_ATTN', 'FLEX_ATTENTION'].
+(EngineCore pid=20) INFO 12-05 08:55:11 [flash_attn.py:1117] Using FlashAttention version 3
+(EngineCore pid=20) INFO 12-05 08:55:12 [base_loader.py:82] Initializing model took 1.429921 seconds
+(EngineCore pid=20) INFO 12-05 08:55:12 [weight_utils.py:1108] Filesystem type for checkpoints: 9P. Checkpoint size: 7.49 GiB. Available RAM: 1017.15 GiB.
+(EngineCore pid=20) INFO 12-05 08:55:12 [weight_utils.py:1131] Auto-prefetch is disabled because the filesystem (9P) is not a recognized network FS (NFS/Lustre). If you want to force prefetching, start vLLM with --safetensors-load-strategy=prefetch.
+(EngineCore pid=20) INFO 12-05 08:55:14 [default_loader.py:501] Loading weights took 2.86 seconds
+(EngineCore pid=20) INFO 12-05 08:55:16 [topk_topp_sampler.py:124] Using FlashInfer for top-p & top-k sampling.
+(EngineCore pid=20) INFO 12-05 08:55:16 [utils.py:347] Using LBNHC KV cache layout.
+(EngineCore pid=20) INFO 12-05 08:55:17 [monitor.py:40] [backbone] Starting torch.compile
+(EngineCore pid=20) INFO 12-05 08:55:24 [backends.py:1166] [backbone] Dynamo bytecode transform time: 6.65 s
+(MainProcess pid=2) INFO 12-05 08:55:24 [utils.py:628] [shutdown] Process manager: send sigterm to process EngineCore
+(EngineCore pid=223) INFO 12-05 08:55:24 [core.py:1454] [shutdown] EngineCore: trigger received signal=SIGTERM
+(EngineCore pid=223) INFO 12-05 08:55:24 [core.py:1635] [shutdown] EngineCore: start mode=abort timeout=0s
+(EngineCore pid=223) INFO 12-05 08:55:24 [core.py:1666] [shutdown] EngineCore: request processing complete; starting resource teardown
+(EngineCore pid=223) INFO 12-05 08:55:24 [core.py:1499] [shutdown] EngineCore: exiting busy loop
+(MainProcess pid=2) INFO 12-05 08:55:26 [api_utils.py:286] non-default args: {'max_model_len': 16384, 'disable_log_stats': True, 'model': '/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged'}
+(MainProcess pid=2) INFO 12-05 08:55:26 [model.py:733] Resolved architecture: Qwen3ForCausalLM
+(MainProcess pid=2) INFO 12-05 08:55:26 [model.py:2152] Using max model len 16384
+(MainProcess pid=2) INFO 12-05 08:55:26 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=322) INFO 12-05 08:55:28 [core.py:133] Initializing a V1 LLM engine (v0.32.0) with config: model='/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged', speculative_config=None, tokenizer='/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged', skip_tokenizer_init=False, tokenizer_mode=auto, revision=None, tokenizer_revision=None, trust_remote_code=False, dtype=torch.bfloat16, max_seq_len=16384, download_dir=None, load_format=auto, tensor_parallel_size=1, pipeline_parallel_size=1, data_parallel_size=1, decode_context_parallel_size=1, dcp_comm_backend=ag_rs, disable_custom_all_reduce=False, quantization=None, quantization_config=None, enforce_eager=False, aux_output_config=AuxOutputConfig(enable_return_routed_experts=False, max_bytes=None), kv_cache_dtype=auto, device_config=cuda, structured_outputs_config=StructuredOutputsConfig(backend='auto', disable_any_whitespace=False, disable_additional_properties=False, reasoning_parser='', reasoning_parser_plugin='', enable_in_reasoning=False), observability_config=ObservabilityConfig(show_hidden_metrics_for_version=None, otlp_traces_endpoint=None, collect_detailed_traces=None, per_request_spec_decode_metrics='none', kv_cache_metrics=False, kv_cache_metrics_sample=0.01, custom_histogram_buckets=None, cudagraph_metrics=False, enable_layerwise_nvtx_tracing=False, enable_mfu_metrics=False, enable_mm_processor_stats=False, enable_logging_iteration_details=False, jit_monitor_mode='warn', jit_monitor_verbose=False), seed=0, served_model_name=/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged, enable_prefix_caching=True, enable_chunked_prefill=True, pooler_config=None, compilation_config={'mode': <CompilationMode.VLLM_COMPILE: 3>, 'debug_dump_path': None, 'cache_dir': '', 'compile_cache_save_format': 'binary', 'backend': 'inductor', 'custom_ops': ['none'], 'ir_enable_torch_wrap': True, 'splitting_ops': ['vllm::unified_attention_with_output', 'vllm::unified_mla_attention_with_output', 'vllm::mamba_mixer2', 'vllm::mamba_mixer', 'vllm::short_conv', 'vllm::qwen4_exp_ple_short_conv', 'vllm::qwen4_exp_qsa_with_output', 'vllm::qwen4_exp_qsa_prepare_with_output', 'vllm::linear_attention', 'vllm::qwen_gdn_attention_core', 'vllm::qwen_gdn_attention_core_fused_norm_packed', 'vllm::gdn_attention_core_xpu', 'vllm::olmo_hybrid_gdn_full_forward', 'vllm::sparse_attn_indexer', 'vllm::rocm_aiter_sparse_attn_indexer', 'vllm::deepseek_v4_attention', 'vllm::hpc_rope_norm_forward', 'vllm::unified_kv_cache_update', 'vllm::unified_mla_kv_cache_update'], 'compile_mm_encoder': False, 'cudagraph_mm_encoder': False, 'encoder_cudagraph_token_budgets': [], 'encoder_cudagraph_max_vision_items_per_batch': 0, 'encoder_cudagraph_max_frames_per_batch': None, 'cudagraph_decoder_replay': True, 'decoder_replay_cudagraph_capture_sizes': [], 'decoder_replay_trim_threshold': 768, 'compile_sizes': [], 'compile_ranges_endpoints': [16384], 'inductor_compile_config': {'enable_auto_functionalized_v2': False, 'combo_kernels': True, 'benchmark_combo_kernel': True}, 'inductor_passes': {}, 'cudagraph_mode': <CUDAGraphMode.FULL_AND_PIECEWISE: (2, 1)>, 'cudagraph_num_of_warmups': 1, 'cudagraph_capture_sizes': [1, 2, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464, 480, 496, 512], 'cudagraph_copy_inputs': False, 'cudagraph_specialize_lora': True, 'use_inductor_graph_partition': False, 'pass_config': {'fuse_norm_quant': False, 'fuse_act_quant': False, 'fuse_attn_quant': False, 'fuse_allreduce_rms': False, 'enable_qk_norm_rope_fusion': False, 'fuse_rope_kvcache_cat_mla': False, 'fuse_act_padding': False, 'fuse_qk_norm_rope_kvcache': False}, 'max_cudagraph_capture_size': 512, 'dynamic_shapes_config': {'type': <DynamicShapesType.BACKED: 'backed'>, 'evaluate_guards': False, 'assume_32_bit_indexing': False}, 'local_cache_dir': None, 'fast_moe_cold_start': False, 'static_all_moe_layers': []}, kernel_config=KernelConfig(ir_op_priority=IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native']), enable_flashinfer_autotune=True, enable_rocm_segmented_attn_autotune=False, enable_cutedsl_warmup=True, enable_jit_warmup=True, moe_backend='auto', sparse_indexer_topk_backend='auto', linear_backend='auto', linear_backend_per_quant=None)
+(EngineCore pid=322) INFO 12-05 08:55:30 [parallel_state.py:2350] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, PCP rank 0, TP rank 0, ETP rank 0, EP rank N/A, EPLB rank N/A
+(EngineCore pid=322) INFO 12-05 08:55:30 [gpu_worker.py:518] Using V2 Model Runner
+(MainProcess pid=2) INFO 12-05 08:55:32 [utils.py:628] [shutdown] Process manager: send sigterm to process EngineCore
+(EngineCore pid=324) INFO 12-05 08:55:32 [core.py:1454] [shutdown] EngineCore: trigger received signal=SIGTERM
+(EngineCore pid=324) INFO 12-05 08:55:32 [core.py:1635] [shutdown] EngineCore: start mode=abort timeout=0s
+(EngineCore pid=324) INFO 12-05 08:55:32 [core.py:1666] [shutdown] EngineCore: request processing complete; starting resource teardown
+(EngineCore pid=324) INFO 12-05 08:55:32 [core.py:1499] [shutdown] EngineCore: exiting busy loop
+(EngineCore pid=322) INFO 12-05 08:55:33 [cuda.py:506] Using FLASH_ATTN attention backend out of potential backends: ['FLASH_ATTN', 'FLASHINFER', 'TRITON_ATTN', 'FLEX_ATTENTION'].
+(EngineCore pid=322) INFO 12-05 08:55:33 [flash_attn.py:1117] Using FlashAttention version 3
+(EngineCore pid=322) INFO 12-05 08:55:33 [base_loader.py:82] Initializing model took 1.496161 seconds
+(EngineCore pid=322) INFO 12-05 08:55:33 [weight_utils.py:1108] Filesystem type for checkpoints: 9P. Checkpoint size: 7.49 GiB. Available RAM: 1016.66 GiB.
+(EngineCore pid=322) INFO 12-05 08:55:33 [weight_utils.py:1131] Auto-prefetch is disabled because the filesystem (9P) is not a recognized network FS (NFS/Lustre). If you want to force prefetching, start vLLM with --safetensors-load-strategy=prefetch.
+(EngineCore pid=322) INFO 12-05 08:55:34 [default_loader.py:501] Loading weights took 1.51 seconds
+(EngineCore pid=322) INFO 12-05 08:55:35 [model_runner.py:424] Model loading took 7.64 GiB memory and 4.165100 seconds
+(EngineCore pid=322) INFO 12-05 08:55:35 [topk_topp_sampler.py:124] Using FlashInfer for top-p & top-k sampling.
+(EngineCore pid=322) INFO 12-05 08:55:35 [utils.py:347] Using LBNHC KV cache layout.
+(EngineCore pid=322) INFO 12-05 08:55:36 [caching.py:342] reconstructed serializable fn from standalone compile artifacts. num_artifacts=3 num_submods=37
+(EngineCore pid=322) INFO 12-05 08:55:37 [decorators.py:319] [backbone] Directly load AOT compilation from path /root/.cache/vllm/torch_compile_cache/torch_aot_compile/b8192907b5aff7d978160e3c9c9043f4cdf930d96b8fc01c758d40dd43cff5a6/rank_0_0/model
+(EngineCore pid=322) INFO 12-05 08:55:37 [monitor.py:62] [backbone] torch.compile took 0.25 s in total
+(EngineCore pid=322) INFO 12-05 08:55:37 [monitor.py:91] [backbone] Initial profiling/warmup run took 0.24 s
+(EngineCore pid=322) INFO 12-05 08:55:44 [model_runner.py:1127] Graph capturing finished in 7 secs, took 0.59 GiB
+(EngineCore pid=20) INFO 12-05 08:55:45 [backends.py:398] [backbone] Compiling a graph for compile range (1, 16384) takes 20.90 s
+(EngineCore pid=322) INFO 12-05 08:55:45 [gpu_worker.py:759] Available KV cache memory: 62.24 GiB
+(EngineCore pid=322) INFO 12-05 08:55:45 [gpu_worker.py:774] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9200 is equivalent to --gpu-memory-utilization=0.9086 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.9314. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+(EngineCore pid=322) INFO 12-05 08:55:45 [kv_cache_utils.py:2327] GPU KV cache size: 453,216 tokens, Maximum concurrency for 16,384 tokens per request: 27.66x
+(EngineCore pid=322) INFO 12-05 08:55:45 [kernel_warmup.py:176] JIT kernel warmup starting.
+(EngineCore pid=322) INFO 12-05 08:55:45 [kernel_warmup.py:189] JIT kernel warmup finished in 0.00s.
+(EngineCore pid=322) INFO 12-05 08:55:45 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=322) INFO 12-05 08:55:45 [kernel_warmup.py:460] Using FlashInfer autotune cache file: /root/.cache/vllm/flashinfer_autotune_cache/0.7.0.post1/90a/278dbc35eb920d5cb963e06d1ac621af5074e0878a788b1f69cd18cf5774c3bd/autotune_configs_dp0_rank0.json
+2026-12-05 08:55:45,916 - INFO - autotuner.py:1046 - flashinfer.jit: [Autotuner]: Autotuning process starts ...
+(EngineCore pid=322) INFO 12-05 08:55:45 [kernel_warmup.py:367] Running FlashInfer autotune with 16384 tokens and token buckets (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096, 8192, 16384).
+2026-12-05 08:55:45,941 - INFO - autotuner.py:1069 - flashinfer.jit: [Autotuner]: Autotuning process ends
+(EngineCore pid=20) INFO 12-05 08:55:49 [decorators.py:743] [backbone] saved AOT compiled function to /root/.cache/vllm/torch_compile_cache/torch_aot_compile/b8192907b5aff7d978160e3c9c9043f4cdf930d96b8fc01c758d40dd43cff5a6/rank_0_0/model
+(EngineCore pid=20) INFO 12-05 08:55:49 [monitor.py:62] [backbone] torch.compile took 31.79 s in total
+(EngineCore pid=322) INFO 12-05 08:55:53 [gpu_worker.py:971] CUDA graph pool memory: 0.44 GiB (actual), 0.9 GiB (estimated), difference: 0.46 GiB (104.9%).
+(EngineCore pid=322) INFO 12-05 08:55:53 [gpu_worker.py:1034] Free memory on device (78.68/79.19 GiB) on startup. Desired GPU memory utilization is (0.92, 72.86 GiB). Actual usage is 8.54 GiB for consumed memory (weights + non-torch), 2.08 GiB for peak activation, and 0.44 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=66199410422` (61.65 GiB) to fit into requested memory, or `--kv-cache-memory=72449502720` (67.47 GiB) to fully utilize gpu memory. Current kv cache memory in use is 62.24 GiB.
+(EngineCore pid=322) INFO 12-05 08:55:54 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=322) WARNING 12-05 08:55:54 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _topp_sb_step_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=322) WARNING 12-05 08:55:54 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _topp_sb_mask_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=322) WARNING 12-05 08:55:54 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _gumbel_sample_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=20) INFO 12-05 08:55:57 [model_runner.py:1127] Graph capturing finished in 6 secs, took 0.59 GiB
+(EngineCore pid=20) INFO 12-05 08:55:58 [gpu_worker.py:759] Available KV cache memory: 62.24 GiB
+(EngineCore pid=20) INFO 12-05 08:55:58 [gpu_worker.py:774] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9200 is equivalent to --gpu-memory-utilization=0.9086 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.9314. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+(EngineCore pid=20) INFO 12-05 08:55:58 [kv_cache_utils.py:2327] GPU KV cache size: 453,216 tokens, Maximum concurrency for 16,384 tokens per request: 27.66x
+(EngineCore pid=20) INFO 12-05 08:55:58 [kernel_warmup.py:176] JIT kernel warmup starting.
+(EngineCore pid=20) INFO 12-05 08:55:58 [kernel_warmup.py:189] JIT kernel warmup finished in 0.00s.
+(EngineCore pid=20) INFO 12-05 08:55:58 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=20) INFO 12-05 08:55:58 [kernel_warmup.py:460] Using FlashInfer autotune cache file: /root/.cache/vllm/flashinfer_autotune_cache/0.7.0.post1/90a/278dbc35eb920d5cb963e06d1ac621af5074e0878a788b1f69cd18cf5774c3bd/autotune_configs_dp0_rank0.json
+2026-12-05 08:55:58,553 - INFO - autotuner.py:1046 - flashinfer.jit: [Autotuner]: Autotuning process starts ...
+(EngineCore pid=20) INFO 12-05 08:55:58 [kernel_warmup.py:367] Running FlashInfer autotune with 16384 tokens and token buckets (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096, 8192, 16384).
+2026-12-05 08:55:58,606 - INFO - autotuner.py:1069 - flashinfer.jit: [Autotuner]: Autotuning process ends
+(EngineCore pid=20) INFO 12-05 08:56:08 [model_runner.py:1127] Graph capturing finished in 7 secs, took 0.44 GiB
+(EngineCore pid=20) INFO 12-05 08:56:08 [gpu_worker.py:971] CUDA graph pool memory: 0.44 GiB (actual), 0.9 GiB (estimated), difference: 0.46 GiB (104.9%).
+(EngineCore pid=20) INFO 12-05 08:56:08 [gpu_worker.py:1034] Free memory on device (78.68/79.19 GiB) on startup. Desired GPU memory utilization is (0.92, 72.86 GiB). Actual usage is 8.54 GiB for consumed memory (weights + non-torch), 2.08 GiB for peak activation, and 0.44 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=66199410422` (61.65 GiB) to fit into requested memory, or `--kv-cache-memory=72449502720` (67.47 GiB) to fully utilize gpu memory. Current kv cache memory in use is 62.24 GiB.
+(EngineCore pid=20) INFO 12-05 08:56:09 [jit_monitor.py:84] Kernel JIT monitor activated; monitored JIT compilations during inference will use mode=warn.
+(EngineCore pid=20) INFO 12-05 08:56:09 [core.py:395] init engine (profile, create kv cache, warmup model) took 53.28 s (compilation: 31.79 s)
+(EngineCore pid=20) INFO 12-05 08:56:09 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(MainProcess pid=2) INFO 12-05 08:56:10 [hf.py:648] Detected the chat template content format to be 'string'. You can set `--chat-template-content-format` to override this.
+(EngineCore pid=20) WARNING 12-05 08:56:13 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _topk_topp_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(MainProcess pid=2) INFO 12-05 08:56:25 [utils.py:628] [shutdown] Process manager: send sigterm to process EngineCore
+(EngineCore pid=322) INFO 12-05 08:56:25 [core.py:1454] [shutdown] EngineCore: trigger received signal=SIGTERM
+(EngineCore pid=322) INFO 12-05 08:56:25 [core.py:1635] [shutdown] EngineCore: start mode=abort timeout=0s
+(EngineCore pid=322) INFO 12-05 08:56:25 [core.py:1666] [shutdown] EngineCore: request processing complete; starting resource teardown
+(EngineCore pid=322) INFO 12-05 08:56:25 [core.py:1499] [shutdown] EngineCore: exiting busy loop
+(MainProcess pid=2) INFO 12-05 08:56:51 [utils.py:628] [shutdown] Process manager: send sigterm to process EngineCore
+(EngineCore pid=20) INFO 12-05 08:56:51 [core.py:1454] [shutdown] EngineCore: trigger received signal=SIGTERM
+(EngineCore pid=20) INFO 12-05 08:56:51 [core.py:1635] [shutdown] EngineCore: start mode=abort timeout=0s
+(EngineCore pid=20) INFO 12-05 08:56:51 [core.py:1666] [shutdown] EngineCore: request processing complete; starting resource teardown
+(EngineCore pid=20) INFO 12-05 08:56:51 [core.py:1499] [shutdown] EngineCore: exiting busy loop
+Stopping app - local entrypoint completed.
+Runner terminated.
+Runner terminated.
+Runner terminated.
+✓ App completed. View run at 
+https://modal.com/apps/jackshi/main/ap-GjNz1xbshl7AOn5WA10PVs
+val: 300 records x 3 samples, completion tokens mean 661 max 1468, finished by length 0.000
+test-id: 500 records x 3 samples, completion tokens mean 889 max 1472, finished by length 0.000
+test-ood: 600 records x 3 samples, completion tokens mean 766 max 1935, finished by length 0.000
+split       pass@1  verified  parse fails  per-sample
+val          0.973     0.974            9  [0.9738, 0.9717, 0.9738]
+test-id      0.997     0.998            0  [0.9981, 0.9971, 0.9971]
+test-ood     0.749     0.763           13  [0.7467, 0.749, 0.7519]
+val by axis: pass@1 / verified best-of-n reward
+  count-14                 1.000   1.000  n=162
+  kernel-4                 0.840   0.840  n=147
+  larger-image             1.000   1.000  n=198
+  unseen-color-pair        0.995   1.000  n=126
+  unseen-motif             1.000   1.000  n=138
+  unseen-threshold         1.000   1.000  n=129
+val by family: pass@1 / verified best-of-n reward
+  color                    0.996   1.000  n=162
+  compose                  1.000   1.000  n=90
+  count                    1.000   1.000  n=291
+  line                     0.869   0.869  n=180
+  motif                    1.000   1.000  n=177
+test-id by axis: pass@1 / verified best-of-n reward
+  in-distribution          0.997   0.998  n=1500
+test-id by family: pass@1 / verified best-of-n reward
+  color                    1.000   1.000  n=228
+  compose                  0.993   0.994  n=525
+  count                    1.000   1.000  n=153
+  line                     1.000   1.000  n=204
+  motif                    1.000   1.000  n=390
+test-ood by axis: pass@1 / verified best-of-n reward
+  count-16                 0.922   0.933  n=282
+  dark-motif               0.028   0.035  n=297
+  held-out-motif           1.000   1.000  n=291
+  kernel-5                 0.929   0.933  n=264
+  paraphrase               0.976   0.974  n=309
+  xor                      0.679   0.735  n=357
+test-ood by family: pass@1 / verified best-of-n reward
+  color                    1.000   1.000  n=39
+  compose                  0.749   0.793  n=456
+  count                    0.918   0.931  n=321
+  dark_motif               0.028   0.035  n=297
+  line                     0.931   0.931  n=300
+  motif                    0.997   0.996  n=387

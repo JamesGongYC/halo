@@ -1,0 +1,12 @@
+# modal_soup.py from model/qwen 32b94a02 running soup.py on Modal over the merged v5b-swap-12k seeds 1, 42 and 2,
+# written to runs/wp-soup-v5b-swap-12k/merged: the soup the reports were evaluated on.
+✓ Initialized. View run at 
+https://modal.com/apps/jackshi/main/ap-KjFvI0HVINKuySVG9EljoW
+✓ Created objects.
+├── ✓ Uploaded PythonPackage:scripts
+└── ✓ Created Function soup.
+wrote the soup to /mnt/halo/runs/wp-soup-v5b-swap-12k/merged: 398 tensors averaged, 0 copied
+Stopping app - local entrypoint completed.
+Runner terminated.
+✓ App completed. View run at 
+https://modal.com/apps/jackshi/main/ap-KjFvI0HVINKuySVG9EljoW
