@@ -84,5 +84,47 @@
       "answers": 1800,
       "length_limit": 177
     }
+  },
+  "rft-round2-seed42": {
+    "val": {
+      "answers": 900,
+      "length_limit": 50
+    },
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 118
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 200
+    }
+  },
+  "rft-round2-seed1": {
+    "val": {
+      "answers": 900,
+      "length_limit": 36
+    },
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 87
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 179
+    }
+  },
+  "rft-round2-seed2": {
+    "val": {
+      "answers": 900,
+      "length_limit": 34
+    },
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 109
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 173
+    }
   }
 }

@@ -1,0 +1,86 @@
+{
+  "rft-seed42": {
+    "val": {
+      "answers": 900,
+      "mean_completion_tokens": 4527.1
+    },
+    "test-id": {
+      "answers": 1500,
+      "mean_completion_tokens": 4973.5
+    },
+    "test-ood": {
+      "answers": 1800,
+      "mean_completion_tokens": 5775.9
+    }
+  },
+  "rft-seed1": {
+    "val": {
+      "answers": 900,
+      "mean_completion_tokens": 4246.0
+    },
+    "test-id": {
+      "answers": 1500,
+      "mean_completion_tokens": 5098.9
+    },
+    "test-ood": {
+      "answers": 1800,
+      "mean_completion_tokens": 5896.4
+    }
+  },
+  "rft-seed2": {
+    "val": {
+      "answers": 900,
+      "mean_completion_tokens": 4328.2
+    },
+    "test-id": {
+      "answers": 1500,
+      "mean_completion_tokens": 5282.3
+    },
+    "test-ood": {
+      "answers": 1800,
+      "mean_completion_tokens": 5847.5
+    }
+  },
+  "rft-round2-seed42": {
+    "val": {
+      "answers": 900,
+      "mean_completion_tokens": 4374.6
+    },
+    "test-id": {
+      "answers": 1500,
+      "mean_completion_tokens": 5110.5
+    },
+    "test-ood": {
+      "answers": 1800,
+      "mean_completion_tokens": 6055.2
+    }
+  },
+  "rft-round2-seed1": {
+    "val": {
+      "answers": 900,
+      "mean_completion_tokens": 4010.7
+    },
+    "test-id": {
+      "answers": 1500,
+      "mean_completion_tokens": 4684.9
+    },
+    "test-ood": {
+      "answers": 1800,
+      "mean_completion_tokens": 5739.8
+    }
+  },
+  "rft-round2-seed2": {
+    "val": {
+      "answers": 900,
+      "mean_completion_tokens": 4238.7
+    },
+    "test-id": {
+      "answers": 1500,
+      "mean_completion_tokens": 5042.0
+    },
+    "test-ood": {
+      "answers": 1800,
+      "mean_completion_tokens": 5868.0
+    }
+  }
+}
