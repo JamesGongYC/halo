@@ -81,7 +81,7 @@ def generate(
     jobs = sorted(
         ((index, sample) for index in range(len(records)) for sample in range(n)), key=lambda j: len(texts[j[0]])
     )
-    rows = []
+    rows_by_job = {}
     started = time.monotonic()
     for start in range(0, len(jobs), batch_size):
         batch = jobs[start : start + batch_size]
@@ -96,17 +96,16 @@ def generate(
         for (index, sample), tokens in zip(batch, output[:, encoded["input_ids"].shape[1] :].tolist(), strict=True):
             end = next((position for position, token in enumerate(tokens) if token in stop_ids), None)
             kept = tokens if end is None else tokens[:end]
-            rows.append(
-                {
-                    "id": records[index]["id"],
-                    "sample": sample,
-                    "response": tokenizer.decode(kept, skip_special_tokens=True),
-                    "finish_reason": "length" if end is None else "stop",
-                    "completion_tokens": len(kept),
-                }
-            )
-        print(f"{len(rows)}/{len(jobs)} answers after {time.monotonic() - started:.0f}s", flush=True)
-    return rows
+            rows_by_job[index, sample] = {
+                "id": records[index]["id"],
+                "sample": sample,
+                "response": tokenizer.decode(kept, skip_special_tokens=True),
+                "finish_reason": "length" if end is None else "stop",
+                "completion_tokens": len(kept),
+            }
+        print(f"{len(rows_by_job)}/{len(jobs)} answers after {time.monotonic() - started:.0f}s", flush=True)
+    # In record order: generate_in_chunks matches a chunk's rows to it by their first record id.
+    return [rows_by_job[job] for job in sorted(rows_by_job)]
 
 
 @app.local_entrypoint()
