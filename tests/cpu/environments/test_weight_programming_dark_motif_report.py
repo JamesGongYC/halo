@@ -7,10 +7,10 @@ import json
 import numpy as np
 import pytest
 
-from scripts.environments.weight_programming import dark_motif_report
+from scripts.environments.weight_programming import dark_motif_report, derivations
 from scripts.environments.weight_programming.answer_breakdown import load_answer_rows
 from scripts.environments.weight_programming.generation import write_answer_files
-from scripts.environments.weight_programming.tasks import TaskSpec, build_oracle_weights
+from scripts.environments.weight_programming.tasks import TaskSpec, build_oracle_weights, build_prompt
 from scripts.environments.weight_programming.tiny_cnn import Arch
 
 # 'x': '#' on the corners and the centre, '.' on the four edge cells.
@@ -121,6 +121,33 @@ def test_no_json_is_unparsed_and_no_reasoning_sentence_is_no_reasoning():
     assert "wrong_sign_cells" not in unparsed
     silent = dark_motif_report.build_row(RECORD, "I think so.\n" + _json_block())
     assert (silent["reasoning"], silent["weights"], silent["reward"]) == ("no_reasoning", "no_reasoning", 1.0)
+
+
+def _rows(*kernel_rows: str) -> str:
+    return "\n".join(
+        f'Row {r} of the pattern is "...": the cells must be 1, 0, 1 and the kernel row is [{row}].'
+        for r, row in enumerate(kernel_rows)
+    )
+
+
+def test_rows_derivation_of_the_record_is_right_and_follows_the_reasoning():
+    record = {**RECORD, "axis": "test", "prompt": build_prompt(SPEC)}
+    response = derivations.build_row(record, "derivation", True, filter_steps="rows")["messages"][-1]["content"]
+    row = dark_motif_report.build_row(RECORD, response)
+    assert (row["reasoning"], row["weights"], row["reward"]) == ("right", "follows_reasoning", 1.0)
+
+
+def test_row_lines_with_plus_two_on_the_hash_cells_are_polarity_wrong():
+    block = _json_block(_kernel(HASHES))
+    response = _rows("2, -2, 2", "-2, 2, -2", "2, -2, 2") + "\n" + block
+    row = dark_motif_report.build_row(RECORD, response)
+    assert (row["reasoning"], row["weights"]) == ("polarity_wrong", "follows_reasoning")
+
+
+def test_row_lines_with_one_kernel_cell_unlike_the_json_differ_from_the_reasoning():
+    response = _rows("-2, 2, -2", "2, -2, 2", "-2, 2, 2") + "\n" + _json_block()
+    row = dark_motif_report.build_row(RECORD, response)
+    assert (row["reasoning"], row["weights"]) == ("cells_off", "differs_from_reasoning")
 
 
 def _write_answers(directory, slug, responses):
