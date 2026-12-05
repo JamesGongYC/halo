@@ -21,7 +21,7 @@ from scripts.environments.weight_programming.tiny_cnn import (
 FAMILIES = ("line", "motif", "count", "color", "compose", "dark_motif")
 ORIENTATIONS = ("vertical", "horizontal", "diagonal", "antidiagonal")
 COLORS = ("red", "green", "blue")
-COMPOSE_OPS = ("and", "or", "and_not", "xor")
+COMPOSE_OPS = ("and", "or", "and_not", "xor", "nor", "xnor")
 EVAL_IMAGES = 512
 MAX_SAMPLING_TRIES = 500
 SYSTEM_PROMPT = (
@@ -77,7 +77,7 @@ _TEMPLATES = {
         "Label 1 = there is a straight segment of at least {length} lit pixels {orientation}. Label 0 = there is not.",
         "Your network should fire whenever {length} adjacent bright cells line up {orientation}; any other image "
         "is a no.",
-        "Answer 1 when you can find {length} lit cells in an unbroken row running {orientation}, and 0 when you "
+        "Answer 1 when you can find {length} lit cells in an unbroken line running {orientation}, and 0 when you "
         "cannot.",
     ),
     "motif": (
