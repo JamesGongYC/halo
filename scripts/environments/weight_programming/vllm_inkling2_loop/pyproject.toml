@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vllm-inkling2-loop"
+version = "0.1.0"
+description = "vLLM plugin serving Inkling-2-Mini on vLLM's Inkling 2 build"
+requires-python = ">=3.12"
+
+[project.entry-points."vllm.general_plugins"]
+inkling2_loop = "vllm_inkling2_loop:register"
+
+[tool.setuptools]
+packages = ["vllm_inkling2_loop"]
