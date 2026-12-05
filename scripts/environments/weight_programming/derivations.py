@@ -296,7 +296,7 @@ def _truth_table_step_lines(spec: TaskSpec, hid: list, hid_b: list) -> list[str]
         )
     else:
         lines.append(
-            f"{len(ones)} class-1 cases need more than {len(units)} matched filters, so merge them: unit A covers the cases with fA = 1, unit B the cases with fB = 1."
+            f"{len(ones)} class-1 cases would need {len(ones)} matched filters, but there are only {len(units)} hidden units, so merge them: unit A covers the cases with fA = 1, unit B the cases with fB = 1."
         )
     for i, unit in enumerate(units):
         row, bias, relu = _format_tensor(hid[i], 0), _format_number(hid_b[i]), _relu_text(hid[i], hid_b[i])
