@@ -23,13 +23,16 @@ def generate_answers(
     max_model_len: int,
     chat_template: str | None = None,
     skip_special_tokens: bool = True,
+    text_only: bool = False,
 ) -> list[dict]:
     """Chat every record's prompt ``n`` times; one row per record and sample with its response and finish reason.
     ``chat_template`` (jinja text) replaces the tokenizer's own, e.g. to prompt a reasoning model without reasoning;
-    ``skip_special_tokens=False`` keeps markers such as gpt-oss's channel tokens in the response text."""
+    ``skip_special_tokens=False`` keeps markers such as gpt-oss's channel tokens in the response text;
+    ``text_only`` builds the engine with no image inputs, which the ``vllm_inkling2_loop`` model requires."""
     from vllm import LLM, SamplingParams  # noqa: PLC0415
 
-    llm = LLM(model=model, max_model_len=max_model_len, seed=seed)
+    engine_options = {"limit_mm_per_prompt": {"image": 0}} if text_only else {}
+    llm = LLM(model=model, max_model_len=max_model_len, seed=seed, **engine_options)
     sampling = SamplingParams(
         n=n,
         temperature=temperature,
