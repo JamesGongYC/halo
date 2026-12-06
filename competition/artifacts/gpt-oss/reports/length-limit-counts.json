@@ -126,5 +126,37 @@
       "answers": 1800,
       "length_limit": 173
     }
+  },
+  "rft-round2-soup": {
+    "val": {
+      "answers": 900,
+      "length_limit": 48
+    },
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 110
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 180
+    }
+  },
+  "fresh-ood-base-reasoning": {
+    "fresh-ood": {
+      "answers": 900,
+      "length_limit": 67
+    }
+  },
+  "fresh-ood-rft-soup": {
+    "fresh-ood": {
+      "answers": 900,
+      "length_limit": 106
+    }
+  },
+  "fresh-ood-rft-round2-soup": {
+    "fresh-ood": {
+      "answers": 900,
+      "length_limit": 78
+    }
   }
 }
