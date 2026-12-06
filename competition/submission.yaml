@@ -111,6 +111,11 @@ result:
     - {label: "fresh-ood reward (300 tasks built after training, scored once), the submitted checkpoint", baseline: 0.555, value: 0.589}
     - {label: "fresh-ood reward, round 2 soup (held-out-informed)", baseline: 0.555, value: 0.609}
     - {label: "fresh-ood, verified best-of-3, the submitted checkpoint", baseline: 0.761, value: 0.791}
+    - {label: "fresh-arch reward (240 train-distribution tasks in networks no other split uses, scored once), the submitted checkpoint", baseline: 0.641, value: 0.719}
+    - {label: "fresh-arch, verified best-of-3, the submitted checkpoint", baseline: 0.844, value: 0.883}
+    - {label: "fresh-arch motif-avg-pool (a motif behind an average pool), the submitted checkpoint", baseline: 0.557, value: 0.614}
+    - {label: "fresh-arch line-wide (a line in a network with a spare channel and a hidden layer), the submitted checkpoint", baseline: 0.761, value: 0.860}
+    - {label: "fresh-arch count-3-class (a pixel counter with three logits), the submitted checkpoint", baseline: 0.621, value: 0.706}
     - {label: "GSM8K-200 accuracy, the submitted checkpoint", baseline: 0.967, value: 0.973}
     - {label: "MMLU-200 accuracy, the submitted checkpoint", baseline: 0.857, value: 0.847}
 
@@ -206,9 +211,12 @@ notes: >-          # free form: anything else the judges should know
   --out /mnt/halo/runs/gptoss-rft-soup/merged (logs/rft-soup-merge.log). fresh-ood is a 300-task split (splits.py,
   pinned in splits_manifest.json) with rules, a kernel size, a count range and a wording no other split holds. It
   was pre-registered on the team board, built after both rounds trained, and each model was scored on it once; it
-  chose nothing. competition/artifacts/gpt-oss
+  chose nothing. fresh-arch (splits.py, seed 6000) holds 240 tasks of the train distribution, each in a network no
+  other split uses: a motif behind an average pool, a line in a network with a spare conv channel and a hidden
+  layer, and a pixel counter with two thresholds and three logits. It was pre-registered and built after selection
+  the same way, with the same eval settings, and it chose nothing. competition/artifacts/gpt-oss
   holds, under reports/, each run's evaluate report (the base with and without reasoning, RFT seeds 42, 1 and 2, the
-  round 1 soup, round 2's seeds and soup, the fresh-ood scores, and Qwen3-4B trained on the same rows), the
+  round 1 soup, round 2's seeds and soup, the fresh-ood and fresh-arch scores, and Qwen3-4B trained on the same rows), the
   GSM8K/MMLU forgetting reports and the length-limit counts; under logs/, the generation, row-building, training
   and eval logs with local paths redacted. The answer files are too large for git and go to the HF dataset.
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
