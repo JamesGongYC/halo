@@ -1,5 +1,6 @@
 """Where a model's answers to dark_motif tasks go wrong, read from answer files: which kernel cells its reasoning puts
 the positive weight on against the pattern's '.' and '#' cells, whether its JSON follows that reasoning, and the reward.
+The reasoning is read from a cell list and a weight sentence, or from the kernel rows of a row-by-row derivation.
 Run from the repository root:
     python -m scripts.environments.weight_programming.dark_motif_report --answers <dir> --splits <dir> [--out f.json]"""
 
@@ -37,22 +38,40 @@ FORMATS = (
     ),
 )
 CELL = re.compile(r"\((\d+), (\d+)\)")
+NUMBER = re.compile(r"[-+]?\d+(?:\.\d+)?")
+ROW_LINE = re.compile(r"Row (\d+) of [^\n]*?the kernel row is \[([^\]\n]*)\]")
 
 
 def _cells(text: str, kernel: int) -> frozenset[tuple[int, int]]:
     return frozenset((int(r), int(c)) for r, c in CELL.findall(text) if int(r) < kernel and int(c) < kernel)
 
 
+def _row_line_cells(response: str, kernel: int) -> tuple[frozenset, frozenset] | None:
+    """The cells of the positive and of the negative numbers in the kernel rows of the row lines, the first line of each
+    row index; zeros, a bigger kernel's padding, belong to neither."""
+    first_line = {}
+    for index, numbers in ROW_LINE.findall(response):
+        first_line.setdefault(int(index), numbers)
+    if not first_line:
+        return None
+    positive, negative = set(), set()
+    for r, numbers in first_line.items():
+        for c, number in enumerate(NUMBER.findall(numbers)):
+            if r < kernel and c < kernel and float(number) != 0:
+                (positive if float(number) > 0 else negative).add((r, c))
+    return frozenset(positive), frozenset(negative)
+
+
 def find_reasoning_cells(response: str, kernel: int) -> tuple[frozenset, frozenset] | None:
     """The cells the reasoning gives the positive weight and the cells of its other listed sets, inside the ``kernel`` square;
-    ``None`` without both a positive-weight sentence and the cell list it names."""
+    also reads row lines. ``None`` without both a positive-weight sentence and the cell list it names, or row lines."""
     for list_pattern, plus_pattern in FORMATS:
         lists = {label: _cells(body, kernel) for label, body in list_pattern.findall(response)}
         plus = plus_pattern.search(response)
         if plus and plus.group(1) in lists:
             others = [cells for label, cells in lists.items() if label != plus.group(1)]
             return lists[plus.group(1)], frozenset().union(*others)
-    return None
+    return _row_line_cells(response, kernel)
 
 
 def classify_reasoning(plus: frozenset | None, dots: frozenset, hashes: frozenset) -> dict:
