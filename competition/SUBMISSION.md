@@ -44,6 +44,11 @@ fresh-ood is a second held-out split of 300 tasks, built after both rounds train
 size 7, counts on 20x20 images and a fifth wording appear in no other split. It was pre-registered, each model was
 scored on it once, and it chose nothing.
 
+fresh-arch keeps the tasks of training and changes only the network the model must write. Its 240 tasks put a
+motif behind an average pool, a line in a network with a spare channel and a hidden layer, or a pixel count into
+three logits. It was built and scored the same way, after selection. The submitted checkpoint gains on every axis
+of it, 0.641 to 0.719 overall, so the skill carries over to networks that no training row used.
+
 | point | base | ours |
 |---|---|---|
 | test-ood reward, the submitted checkpoint (round 1 soup) | 0.552 | 0.593 |
@@ -67,6 +72,11 @@ scored on it once, and it chose nothing.
 | fresh-ood reward (300 tasks built after training, scored once), the submitted checkpoint | 0.555 | 0.589 |
 | fresh-ood reward, round 2 soup (held-out-informed) | 0.555 | 0.609 |
 | fresh-ood, verified best-of-3, the submitted checkpoint | 0.761 | 0.791 |
+| fresh-arch reward (240 train-distribution tasks in networks no other split uses, scored once), the submitted checkpoint | 0.641 | 0.719 |
+| fresh-arch, verified best-of-3, the submitted checkpoint | 0.844 | 0.883 |
+| fresh-arch motif-avg-pool (a motif behind an average pool), the submitted checkpoint | 0.557 | 0.614 |
+| fresh-arch line-wide (a line in a network with a spare channel and a hidden layer), the submitted checkpoint | 0.761 | 0.860 |
+| fresh-arch count-3-class (a pixel counter with three logits), the submitted checkpoint | 0.621 | 0.706 |
 | GSM8K-200 accuracy, the submitted checkpoint | 0.967 | 0.973 |
 | MMLU-200 accuracy, the submitted checkpoint | 0.857 | 0.847 |
 
