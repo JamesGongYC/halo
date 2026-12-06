@@ -18,10 +18,10 @@ from scripts.environments.weight_programming.tiny_cnn import (
     validate_weights,
 )
 
-FAMILIES = ("line", "motif", "count", "color", "compose", "dark_motif")
+FAMILIES = ("line", "motif", "count", "color", "compose", "dark_motif", "count3")
 ORIENTATIONS = ("vertical", "horizontal", "diagonal", "antidiagonal")
 COLORS = ("red", "green", "blue")
-COMPOSE_OPS = ("and", "or", "and_not", "xor")
+COMPOSE_OPS = ("and", "or", "and_not", "xor", "nor", "xnor")
 EVAL_IMAGES = 512
 MAX_SAMPLING_TRIES = 500
 SYSTEM_PROMPT = (
@@ -57,8 +57,19 @@ OP_TEXT = {
     "and_not": "A appears and B does not",
     "b_and_not_a": "B appears and A does not",
     "xor": "exactly one of A and B appears",
+    "nor": "neither A nor B appears",
+    "xnor": "A and B both appear, or neither does",
 }
-_COMPOSE_OUT_ROW = {"and_not": [1.0, -1.0], "b_and_not_a": [-1.0, 1.0]}
+# Per compose rule, the oracle's hidden layer and readout: (hid_w, hid_b, out_w row 1, out_b of class 0).
+_COMPOSE_READOUT = {
+    "and": ([[1.0, 0.0], [0.0, 1.0]], [0.0, 0.0], [1.0, 1.0], 1.5),
+    "or": ([[1.0, 0.0], [0.0, 1.0]], [0.0, 0.0], [1.0, 1.0], 0.5),
+    "and_not": ([[1.0, 0.0], [0.0, 1.0]], [0.0, 0.0], [1.0, -1.0], 0.5),
+    "b_and_not_a": ([[1.0, 0.0], [0.0, 1.0]], [0.0, 0.0], [-1.0, 1.0], 0.5),
+    "xor": ([[1.0, -1.0], [-1.0, 1.0]], [0.0, 0.0], [1.0, 1.0], 0.5),
+    "nor": ([[-1.0, -1.0], [0.0, 0.0]], [1.0, 0.0], [1.0, 0.0], 0.5),
+    "xnor": ([[-1.0, -1.0], [1.0, 1.0]], [1.0, -1.0], [1.0, 1.0], 0.5),
+}
 _TEMPLATES = {
     "line": (
         "Output class 1 if the image contains {length} or more consecutive lit pixels arranged {orientation}, else 0.",
@@ -66,20 +77,25 @@ _TEMPLATES = {
         "Label 1 = there is a straight segment of at least {length} lit pixels {orientation}. Label 0 = there is not.",
         "Your network should fire whenever {length} adjacent bright cells line up {orientation}; any other image "
         "is a no.",
+        "Answer 1 when you can find {length} lit cells in an unbroken line running {orientation}, and 0 when you "
+        "cannot.",
     ),
     "motif": (
-        "Output class 1 if the 3x3 pattern below appears anywhere in the image exactly ('#' on, '.' off), else 0.",
-        "Build a detector for the 3x3 pattern below. It counts only where every '#' pixel is on and every '.' "
-        "pixel is off. Class 1 if it occurs somewhere, else class 0.",
-        "Label 1 = an exact copy of this 3x3 pattern is in the image (# = on, . = off). Label 0 = no exact copy.",
-        "Say yes when the image holds this exact 3x3 stencil somewhere (lit where '#', dark where '.'); otherwise "
+        "Output class 1 if the 3x3 pattern below appears anywhere in the image exactly ('{on}' on, '{off}' off), else 0.",
+        "Build a detector for the 3x3 pattern below. It counts only where every '{on}' pixel is on and every "
+        "'{off}' pixel is off. Class 1 if it occurs somewhere, else class 0.",
+        "Label 1 = an exact copy of this 3x3 pattern is in the image ({on} = on, {off} = off). Label 0 = no exact copy.",
+        "Say yes when the image holds this exact 3x3 stencil somewhere (lit where '{on}', dark where '{off}'); otherwise "
         "say no.",
+        "Somewhere in the image, does a 3x3 window match the stencil below cell for cell ('{on}' lit, '{off}' "
+        "unlit)? Answer 1 for a match and 0 for none.",
     ),
     "count": (
         "Output class 1 if more than {n} pixels are on, else 0.",
         "Build a counter: class 1 when the number of lit pixels exceeds {n}; otherwise class 0.",
         "Label 1 = strictly more than {n} pixels are 1. Label 0 = {n} or fewer.",
         "Your network should say yes once the image has at least {n_plus_one} bright pixels, and no below that.",
+        "Tally the lit cells. If the tally goes past {n}, answer 1; if it stays at {n} or under, answer 0.",
     ),
     "color": (
         "Every lit pixel is pure red, green or blue. Output class 1 if there are more {a} pixels than {b} pixels, "
@@ -89,12 +105,15 @@ _TEMPLATES = {
         "Label 1 = count({a}) > count({b}). Label 0 = count({a}) <= count({b}). Each lit pixel has exactly one color.",
         "Each colored cell is exactly one of red, green or blue. Say yes only when {a} cells strictly outnumber "
         "{b} cells.",
+        "Compare two tallies, the {a} cells and the {b} cells (every lit cell has one of the three colors). Answer "
+        "1 only if the {a} tally is the larger one; an equal tally is 0.",
     ),
     "compose": (
         "Patterns A and B are described below. Output class 1 if {op}, else 0.",
         "Build a detector for two patterns, A and B (below). Class 1 when {op}; otherwise class 0.",
         "Label 1 = {op} (A and B below). Label 0 = otherwise.",
         "Two features, A and B, are defined below. Your network should say yes exactly when {op}.",
+        "Look for the two shapes A and B given below. Answer 1 in the case where {op}, and 0 in every other case.",
     ),
     "dark_motif": (
         "The image is light (1) with some dark (0) pixels. Output class 1 if the 3x3 pattern below appears "
@@ -104,8 +123,47 @@ _TEMPLATES = {
         "Polarity is inverted: 1 = light, 0 = dark. Label 1 = an exact copy of this pattern (# = dark, . = light) "
         "is in the image.",
         "On a bright canvas, say yes when this exact 3x3 stencil appears in dark ink ('#' dark, '.' bright).",
+        "The canvas is mostly 1s with a few 0s. Answer 1 if some 3x3 window matches the stencil below, '#' being "
+        "a 0 cell and '.' a 1 cell, and 0 otherwise.",
+    ),
+    "count3": (
+        "Output class 0 if at most {n1} pixels are on, class 1 if more than {n1} but at most {n2} are on, and "
+        "class 2 if more than {n2} are on.",
+        "Build a three-way counter of lit pixels: class 0 for {n1} or fewer, class 1 for {n1_plus_one} to {n2}, "
+        "class 2 for more than {n2}.",
+        "Label 0 = {n1} or fewer pixels are 1. Label 1 = between {n1_plus_one} and {n2} pixels are 1. Label 2 = "
+        "more than {n2}.",
+        "Your network sorts images by how many bright pixels they have: up to {n1} is class 0, {n1_plus_one} "
+        "through {n2} is class 1, and more is class 2.",
+        "Tally the lit cells. A tally of {n1} or under is 0, from {n1_plus_one} to {n2} is 1, and past {n2} is 2.",
     ),
 }
+
+
+@dataclass(frozen=True)
+class Symbols:
+    """The characters a prompt draws 1 and 0 with, and whether its legend names the 0 symbol first. The defaults
+    are the standard prompt; only 1-channel binary-grid families accept another choice."""
+
+    on: str = "#"
+    off: str = "."
+    off_first: bool = False
+
+    def __post_init__(self):
+        for symbol in (self.on, self.off):
+            if len(symbol) != 1 or symbol.isspace() or symbol in "'|":
+                raise ValueError(f"symbol {symbol!r} must be one visible character other than ' and |")
+        if self.on == self.off:
+            raise ValueError(f"the symbols for 1 and 0 must differ, got {self.on!r} for both")
+
+    def legend(self) -> str:
+        meanings = [(self.on, 1), (self.off, 0)]
+        (first, first_value), (second, second_value) = meanings[::-1] if self.off_first else meanings
+        return f"Grids show '{first}' for {first_value} and '{second}' for {second_value}."
+
+    def render_bits(self, bits: str) -> str:
+        """A motif's ``#``/``.``/``|`` bits as the rows of its stencil drawn with these symbols."""
+        return bits.translate(str.maketrans({"#": self.on, ".": self.off})).replace("|", "\n")
 
 
 @dataclass(frozen=True)
@@ -201,6 +259,9 @@ def label_image(spec: TaskSpec, image: np.ndarray) -> int:
         return int(is_present(build_mask(spec.params, kernel), 1.0 - image[0]))
     if spec.family == "count":
         return int(image[0].sum() > spec.params["n"])
+    if spec.family == "count3":
+        lit = image[0].sum()
+        return 0 if lit <= spec.params["n1"] else 1 if lit <= spec.params["n2"] else 2
     if spec.family == "color":
         a, b = COLORS.index(spec.params["a"]), COLORS.index(spec.params["b"])
         return int(image[a].sum() > image[b].sum())
@@ -217,6 +278,8 @@ def compose_op_value(op: str, found_a: bool, found_b: bool) -> bool:
             "and_not": found_a and not found_b,
             "b_and_not_a": found_b and not found_a,
             "xor": found_a != found_b,
+            "nor": not found_a and not found_b,
+            "xnor": found_a == found_b,
         }[op]
     )
 
@@ -275,6 +338,15 @@ def _draw_candidate(spec: TaskSpec, want: int, rng: np.random.Generator) -> np.n
         n = params["n"]
         count = n + 1 + int(rng.integers(0, 4)) if want else max(0, n - int(rng.integers(0, 4)))
         return _scatter(arch, [count], rng)
+    if spec.family == "count3":
+        n1, n2 = params["n1"], params["n2"]
+        if want == 0:
+            count = max(0, n1 - int(rng.integers(0, 4)))
+        elif want == 1:
+            count = int(rng.integers(n1 + 1, n2 + 1))
+        else:
+            count = n2 + 1 + int(rng.integers(0, 4))
+        return _scatter(arch, [count], rng)
     if spec.family == "color":
         b_count = int(rng.integers(0, 8))
         a_count = b_count + int(rng.integers(1, 4)) if want else max(0, b_count - int(rng.integers(0, 4)))
@@ -302,10 +374,12 @@ def _draw_candidate(spec: TaskSpec, want: int, rng: np.random.Generator) -> np.n
 
 
 def sample_images(spec: TaskSpec, n: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """``n`` images with balanced exact labels, alternating 1, 0, ...; raises if a class cannot be drawn."""
+    """``n`` images with balanced exact labels, cycling from the top class down (1, 0, ... for two classes); raises
+    if a class cannot be drawn."""
+    classes = spec.arch.classes
     images, labels = [], []
     for i in range(n):
-        want = 1 - i % 2
+        want = classes - 1 - i % classes
         for _ in range(MAX_SAMPLING_TRIES):
             image = _draw_candidate(spec, want, rng)
             if label_image(spec, image) == want:
@@ -318,9 +392,9 @@ def sample_images(spec: TaskSpec, n: int, rng: np.random.Generator) -> tuple[np.
 
 
 def is_sampleable(spec: TaskSpec) -> bool:
-    """Whether both classes of ``spec`` can be drawn, which a pattern that implies another can rule out."""
+    """Whether every class of ``spec`` can be drawn, which a pattern that implies another can rule out."""
     try:
-        sample_images(spec, 2, np.random.default_rng([spec.visible_seed, 3]))
+        sample_images(spec, spec.arch.classes, np.random.default_rng([spec.visible_seed, 3]))
     except RuntimeError:
         return False
     return True
@@ -343,6 +417,8 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
         if spec.family == "dark_motif":
             # Σ w·(1 - x) + b = Σ(-w)·x + (b + Σw)
             kernel, bias = -kernel, bias + float(kernel.sum())
+        if (arch.channels, arch.hidden, arch.pool) != (1, 0, "max"):
+            return _padded_detector(arch, kernel, bias)
         return {
             "conv_w": kernel[None, None].tolist(),
             "conv_b": [bias],
@@ -358,6 +434,17 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
             "out_w": [[0.0], [float(arch.conv_positions)]],
             "out_b": [params["n"] + 0.5, 0.0],
         }
+    if spec.family == "count3":
+        # Logits 0, s - (n1 + ½), 2s - (n1 + ½) - (n2 + ½) for s lit pixels: the argmax changes at n1 + ½ and n2 + ½.
+        kernel = np.zeros((1, 1, k, k))
+        kernel[0, 0, mid, mid] = 1.0
+        positions = float(arch.conv_positions)
+        return {
+            "conv_w": kernel.tolist(),
+            "conv_b": [0.0],
+            "out_w": [[0.0], [positions], [2.0 * positions]],
+            "out_b": [0.0, -(params["n1"] + 0.5), -(params["n1"] + params["n2"] + 1.0)],
+        }
     if spec.family == "color":
         a, b = COLORS.index(params["a"]), COLORS.index(params["b"])
         kernel = np.zeros((2, 3, k, k))
@@ -371,31 +458,53 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
             "out_b": [0.0, -0.5],
         }
     filters = [_matched_filter(build_mask(p, k)) for p in _primitives(spec)]
-    op = params["op"]
+    hid_w, hid_b, out_row, out_b = _COMPOSE_READOUT[params["op"]]
     return {
         "conv_w": [[f[0].tolist()] for f in filters],
         "conv_b": [f[1] for f in filters],
-        "hid_w": [[1.0, -1.0], [-1.0, 1.0]] if op == "xor" else [[1.0, 0.0], [0.0, 1.0]],
-        "hid_b": [0.0, 0.0],
-        "out_w": [[0.0, 0.0], _COMPOSE_OUT_ROW.get(op, [1.0, 1.0])],
-        "out_b": [1.5 if op == "and" else 0.5, 0.0],
+        "hid_w": [list(row) for row in hid_w],
+        "hid_b": list(hid_b),
+        "out_w": [[0.0, 0.0], list(out_row)],
+        "out_b": [out_b, 0.0],
     }
 
 
-def _grid(image: np.ndarray, dark: bool) -> str:
+def _padded_detector(arch: Arch, kernel: np.ndarray, bias: float) -> dict[str, list]:
+    """A one-pattern detector in a network with spare channels or hidden units, or average pooling: channel 0 holds
+    the matched filter, every other weight is 0, and an average pool's readout is scaled by the position count so
+    one match still lifts class 1 above 0.5."""
+    scale = float(arch.conv_positions) if arch.pool == "avg" else 1.0
+    conv_w = np.zeros((arch.channels, 1, arch.kernel, arch.kernel))
+    conv_w[0, 0] = kernel
+    weights = {"conv_w": conv_w.tolist(), "conv_b": [bias] + [0.0] * (arch.channels - 1)}
+    features = arch.channels
+    if arch.hidden:
+        hid_w = np.zeros((arch.hidden, arch.channels))
+        hid_w[0, 0] = 1.0
+        weights["hid_w"], weights["hid_b"] = hid_w.tolist(), [0.0] * arch.hidden
+        features = arch.hidden
+    out_w = np.zeros((2, features))
+    out_w[1, 0] = scale
+    weights["out_w"], weights["out_b"] = out_w.tolist(), [0.5, 0.0]
+    return weights
+
+
+def _grid(image: np.ndarray, dark: bool, symbols: Symbols) -> str:
     if image.shape[0] == 3:
         letters = np.full(image.shape[1:], ".", dtype=object)
         for channel, letter in enumerate("RGB"):
             letters[image[channel] == 1] = letter
         return "\n".join("".join(row) for row in letters)
     marked = image[0] == 0 if dark else image[0] == 1
-    return "\n".join("".join("#" if v else "." for v in row) for row in marked)
+    return "\n".join("".join(symbols.on if v else symbols.off for v in row) for row in marked)
 
 
-def _describe_primitive(primitive: dict) -> str:
+def _describe_primitive(primitive: dict, symbols: Symbols) -> str:
     if primitive["kind"] == "line":
         return f"{primitive['length']} or more consecutive lit pixels {_ORIENTATION_TEXT[primitive['orientation']]}"
-    return "this exact 3x3 pattern ('#' on, '.' off):\n" + primitive["bits"].replace("|", "\n")
+    return f"this exact 3x3 pattern ('{symbols.on}' on, '{symbols.off}' off):\n" + symbols.render_bits(
+        primitive["bits"]
+    )
 
 
 def _describe_network(arch: Arch) -> str:
@@ -411,23 +520,28 @@ def _describe_network(arch: Arch) -> str:
         steps.append(f"4. hidden layer: h = ReLU(hid_w @ features + hid_b), {arch.hidden} units")
     steps.append(
         f"{len(steps) + 1}. output: logits = out_w @ {'h' if arch.hidden else 'features'} + out_b, "
-        f"{arch.classes} logits; the predicted class is the argmax, and a tie goes to class 0"
+        f"{arch.classes} logits; the predicted class is the argmax, and a tie goes to "
+        + ("class 0" if arch.classes == 2 else "the lowest tied class")
     )
     shapes = "\n".join(f"  {name}: {list(shape)}" for name, shape in arch.shapes().items())
     return "\n".join(steps) + "\n\nAnswer with one JSON object with exactly these keys and shapes:\n" + shapes
 
 
-def build_legend(spec: TaskSpec) -> str:
-    """The sentence of the prompt that says what the symbols of its grids mean."""
+def build_legend(spec: TaskSpec, symbols: Symbols | None = None) -> str:
+    """The sentence of the prompt that says what the symbols of its grids mean; raises ValueError when ``symbols``
+    is given for a 3-channel or ``dark_motif`` task, whose symbols are fixed."""
+    if symbols is not None and (spec.arch.in_channels == 3 or spec.family == "dark_motif"):
+        raise ValueError(f"symbols cannot change the prompt of a {spec.family!r} task")
     if spec.arch.in_channels == 3:
         return "Grids show R, G or B for a lit pixel and '.' for an unlit one."
     if spec.family == "dark_motif":
         return "Grids show '#' for a dark pixel (0) and '.' for a light one (1)."
-    return "Grids show '#' for 1 and '.' for 0."
+    return (symbols or Symbols()).legend()
 
 
-def build_prompt(spec: TaskSpec) -> str:
-    """The text a model reads: the image format, the network, the task and its visible examples."""
+def build_prompt(spec: TaskSpec, symbols: Symbols | None = None) -> str:
+    """The text a model reads: the image format, the network, the task and its visible examples, drawn with
+    ``symbols`` where given (see ``build_legend`` for what refuses them)."""
     arch, params = spec.arch, spec.params
     border = arch.kernel - 1
     pixels = (
@@ -435,22 +549,27 @@ def build_prompt(spec: TaskSpec) -> str:
         if arch.in_channels == 3
         else "1 channel, each pixel 0 or 1"
     )
-    legend = build_legend(spec)
+    legend = build_legend(spec, symbols)
+    symbols = symbols or Symbols()
     ring = 1 if spec.family == "dark_motif" else 0
     template = _TEMPLATES[spec.family][spec.template]
     if spec.family == "line":
         task = template.format(length=params["length"], orientation=_ORIENTATION_TEXT[params["orientation"]])
     elif spec.family == "count":
         task = template.format(n=params["n"], n_plus_one=params["n"] + 1)
+    elif spec.family == "count3":
+        task = template.format(n1=params["n1"], n1_plus_one=params["n1"] + 1, n2=params["n2"])
     elif spec.family == "color":
         task = template.format(a=params["a"], b=params["b"])
     elif spec.family == "compose":
         task = (
             template.format(op=OP_TEXT[params["op"]])
-            + f"\nA = {_describe_primitive(params['a'])}\nB = {_describe_primitive(params['b'])}"
+            + f"\nA = {_describe_primitive(params['a'], symbols)}\nB = {_describe_primitive(params['b'], symbols)}"
         )
+    elif spec.family == "motif":
+        task = template.format(on=symbols.on, off=symbols.off) + "\n" + symbols.render_bits(params["bits"])
     else:
-        task = template + "\n" + params["bits"].replace("|", "\n")
+        task = template + "\n" + symbols.render_bits(params["bits"])
     parts = [
         "You program a tiny convolutional network by writing its weights directly. Nothing is trained: the "
         "weights you write are used as they are and scored on fresh images you have not seen.",
@@ -463,7 +582,9 @@ def build_prompt(spec: TaskSpec) -> str:
         images, labels = sample_images(spec, spec.n_examples, np.random.default_rng([spec.visible_seed, 0]))
         order = np.random.default_rng([spec.visible_seed, 2]).permutation(spec.n_examples)
         dark = spec.family == "dark_motif"
-        examples = [f"Example {i + 1} (class {labels[j]}):\n{_grid(images[j], dark)}" for i, j in enumerate(order)]
+        examples = [
+            f"Example {i + 1} (class {labels[j]}):\n{_grid(images[j], dark, symbols)}" for i, j in enumerate(order)
+        ]
         parts.append("Labeled examples:\n\n" + "\n\n".join(examples))
     parts.append("Reason it through, then end your answer with the JSON object in a ```json block.")
     return "\n\n".join(parts)
