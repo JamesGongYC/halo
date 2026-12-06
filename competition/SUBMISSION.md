@@ -71,7 +71,11 @@ vLLM 0.32.0.
 
 This soup replaced the previous one, the same recipe on v4 rows, by a rule fixed in issue #75 before its eval: the
 seeds' val mean above 0.960, then the soup's val above the previous soup's 0.974. It scored 0.976, a margin of 2 of
-900 val answers, so val alone barely separates the two soups; test-ood played no part in the choice. The three seeds
+900 val answers, so val alone barely separates the two soups; test-ood played no part in the choice.
+A bootstrap over tasks (10,000 resamples, paired) puts that val margin at +0.002 (95% interval -0.009 to +0.014),
+within noise, and the test-ood gain over the previous soup at +0.062 (+0.044 to +0.082). An audit of the 12,000
+rows found none that matches an eval prompt or uses a held-out kind, and the hidden images come from a seed separate
+from the prompt's examples. The three seeds
 each fail xor in their own way, one computing "B and not A" and the other two writing a constant output in part of
 their answers, and their average computes xor in nearly every answer.
 
