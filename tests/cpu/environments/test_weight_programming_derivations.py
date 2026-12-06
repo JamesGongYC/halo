@@ -525,6 +525,37 @@ def test_the_unused_colour_step_names_the_third_channel(a, b, third, channel):
     assert "The third colour" not in plain
 
 
+def _blocks_by_header(answer: str) -> dict[tuple[int, int], tuple[str, list]]:
+    headers = re.findall(r"^conv_w\[(\d+)\]\[(\d+)\]:[^\n]*\(([^)]*)\):$", answer, flags=re.M)
+    kernels = {(o, c): k for o, c, k in parse_kernel_blocks(answer)}
+    return {(int(o), int(c)): (role, kernels[(int(o), int(c))]) for o, c, role in headers}
+
+
+def test_the_roles_colour_step_names_each_blocks_role_in_its_header():
+    record = _color_record("red", "green")
+    answer = build_row(record, "derivation", color_steps="roles")["messages"][2]["content"]
+    blocks = _blocks_by_header(answer)
+    assert len(blocks) == 6
+    expected = {0: "red, counted as a", 1: "green, counted as b", 2: "blue, not counted, all 0"}
+    assert {(o, c): role for (o, c), (role, _) in blocks.items()} == {
+        (o, c): expected[c] for o in (0, 1) for c in range(3)
+    }
+    for o in (0, 1):
+        assert all(v == 0 for row in blocks[(o, 2)][1] for v in row)
+        assert any(v != 0 for row in blocks[(o, 0)][1] for v in row)
+    unused = build_row(record, "derivation", color_steps="unused")["messages"][2]["content"]
+    assert (
+        answer.replace(", counted as a)", ")").replace(", counted as b)", ")").replace(", not counted, all 0)", ")")
+        == unused
+    )
+
+
+def test_the_unused_colour_step_leaves_block_headers_without_a_role():
+    answer = build_row(_color_record("red", "green"), "derivation", color_steps="unused")["messages"][2]["content"]
+    assert "input channel 2 (blue):" in answer
+    assert "counted" not in answer.split("Weights as they appear in the JSON:")[1]
+
+
 def test_an_unknown_color_steps_is_refused(by_family):
     assert COLOR_STEPS[0] == "plain"
     with pytest.raises(ValueError, match="color_steps"):

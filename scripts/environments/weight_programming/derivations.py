@@ -33,7 +33,7 @@ MODES = ("derivation", "json-only")
 COMPOSE_STEPS = ("named", "truth-table")
 FILTER_STEPS = ("cells", "rows")
 LINE_STEPS = ("rule", "rows")
-COLOR_STEPS = ("plain", "unused")
+COLOR_STEPS = ("plain", "unused", "roles")
 HELD_OUT_FAMILIES = ("dark_motif",)
 HELD_OUT_OPS = ("xor", "nor", "xnor")
 SYMBOL_FAMILIES = ("line", "motif", "count", "compose")
@@ -278,7 +278,7 @@ def _color(spec: TaskSpec, rng: random.Random, color_steps: str) -> list[str]:
     a, b = spec.params["a"], spec.params["b"]
     ia, ib = COLORS.index(a), COLORS.index(b)
     unused = []
-    if color_steps == "unused":
+    if color_steps != "plain":
         c = next(name for name in COLORS if name not in (a, b))
         ic = COLORS.index(c)
         unused = [
@@ -504,14 +504,27 @@ def reject_held_out(spec: TaskSpec) -> None:
         )
 
 
-def _kernel_section(spec: TaskSpec, weights: dict) -> str:
-    """Every conv kernel as its own labelled block in the JSON's order, then each other tensor on one line."""
+def _channel_label(spec: TaskSpec, channel: int, name_roles: bool) -> str:
+    colour = COLORS[channel]
+    if not name_roles:
+        return colour
+    for role in ("a", "b"):
+        if spec.params[role] == colour:
+            return f"{colour}, counted as {role}"
+    return f"{colour}, not counted, all 0"
+
+
+def _kernel_section(spec: TaskSpec, weights: dict, name_roles: bool = False) -> str:
+    """Every conv kernel as its own labelled block in the JSON's order, then each other tensor on one line; with
+    ``name_roles`` a colour block's header says whether its input channel is counted as a or b or not counted."""
     arch = spec.arch
     lines = ["Weights as they appear in the JSON:"]
     for o, out_kernels in enumerate(weights["conv_w"]):
         for c, kernel in enumerate(out_kernels):
             who = f" (pattern {'AB'[o]})" if arch.channels == 2 and arch.in_channels == 1 else ""
-            where = f"input channel {c}" + (f" ({COLORS[c]})" if arch.in_channels == 3 else "")
+            where = f"input channel {c}" + (
+                f" ({_channel_label(spec, c, name_roles)})" if arch.in_channels == 3 else ""
+            )
             lines.append(f"conv_w[{o}][{c}]: output channel {o}{who}, {where}:")
             lines += [_format_tensor(row, 0) for row in kernel]
     for name, value in weights.items():
@@ -594,7 +607,7 @@ def build_derivation(
         lines = _compose(spec, rng, weights, compose_steps, filter_steps, line_steps, symbols)
     else:
         lines = _single_pattern(spec, rng, symbols, filter_steps, line_steps)
-    return "\n".join(lines) + "\n\n" + _kernel_section(spec, weights), weights
+    return "\n".join(lines) + "\n\n" + _kernel_section(spec, weights, color_steps == "roles"), weights
 
 
 def build_row(
@@ -716,7 +729,7 @@ def main() -> None:
         "--color-steps",
         default=COLOR_STEPS[0],
         choices=COLOR_STEPS,
-        help="how a colour row is written: as is, or with a line naming the unused third channel",
+        help="how a colour row is written: as is, naming the unused channel, or also naming each kernel block's role",
     )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--per-family", type=int, default=None)
