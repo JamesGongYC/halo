@@ -460,14 +460,7 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
         if spec.family == "dark_motif":
             # Σ w·(1 - x) + b = Σ(-w)·x + (b + Σw)
             kernel, bias = -kernel, bias + float(kernel.sum())
-        if (arch.channels, arch.hidden, arch.pool) != (1, 0, "max"):
-            return _padded_detector(arch, kernel, bias)
-        return {
-            "conv_w": kernel[None, None].tolist(),
-            "conv_b": [bias],
-            "out_w": [[0.0], [1.0]],
-            "out_b": [0.5, 0.0],
-        }
+        return build_detector_weights(arch, kernel, bias)
     if spec.family == "count":
         kernel = np.zeros((1, 1, k, k))
         kernel[0, 0, mid, mid] = 1.0
@@ -539,10 +532,17 @@ def _route_through_hidden(weights: dict[str, list], arch: Arch) -> dict[str, lis
     return {**weights, "hid_w": hid_w.tolist(), "hid_b": [0.0] * arch.hidden, "out_w": out_w.tolist()}
 
 
-def _padded_detector(arch: Arch, kernel: np.ndarray, bias: float) -> dict[str, list]:
-    """A one-pattern detector in a network with spare channels or hidden units, or average pooling: channel 0 holds
-    the matched filter, every other weight is 0, and an average pool's readout is scaled by the position count so
-    one match still lifts class 1 above 0.5."""
+def build_detector_weights(arch: Arch, kernel: np.ndarray, bias: float) -> dict[str, list]:
+    """The weights of a one-pattern detector with the conv ``kernel`` and ``bias`` in ``arch``. In a network with
+    spare channels or hidden units, or average pooling, channel 0 holds the filter, every other weight is 0, and an
+    average pool's readout is scaled by the position count so one match still lifts class 1 above 0.5."""
+    if (arch.channels, arch.hidden, arch.pool) == (1, 0, "max"):
+        return {
+            "conv_w": kernel[None, None].tolist(),
+            "conv_b": [bias],
+            "out_w": [[0.0], [1.0]],
+            "out_b": [0.5, 0.0],
+        }
     scale = float(arch.conv_positions) if arch.pool == "avg" else 1.0
     conv_w = np.zeros((arch.channels, 1, arch.kernel, arch.kernel))
     conv_w[0, 0] = kernel
