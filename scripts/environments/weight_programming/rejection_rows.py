@@ -1,5 +1,6 @@
 """SFT rows from a model's own correct answers to train tasks: per record, up to ``per_task`` samples whose final
-answer scores reward 1.0 (the first ones, or the shortest with ``--shortest``), split into the harmony analysis channel (``thinking``) and the final answer (``content``).
+answer scores reward 1.0 (the first ones, or the shortest with ``--shortest``), split into the reasoning and the final
+answer (``content``) by the model's turn format (``--turn-format``: gpt-oss harmony or Inkling).
 Reads only the train split, so no eval task can reach the rows. Run from the repository root on answer files that
 ``evaluate --split train --keep-special-tokens`` wrote:
     python -m scripts.environments.weight_programming.rejection_rows --answers <dir> --splits <dir> --out rows.jsonl"""
@@ -7,6 +8,8 @@ Reads only the train split, so no eval task can reach the rows. Run from the rep
 import argparse
 import json
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.environments.weight_programming.generation import load_split_records, read_answer_files
@@ -17,6 +20,13 @@ SPLIT = "train"
 HARMONY_TURN = re.compile(
     r"^<\|channel\|>analysis<\|message\|>(?P<analysis>.*?)<\|end\|>"
     r"<\|start\|>assistant<\|channel\|>final<\|message\|>(?P<final>.*?)(?:<\|return\|>)?$",
+    re.DOTALL,
+)
+# A served Inkling model message (vLLM may echo its opening <|message_model|>): a thinking segment, then the text
+# segment; the closing marker and stop token may be cut from the text.
+INKLING_TURN = re.compile(
+    r"^(?:<\|message_model\|>)?<\|content_thinking\|>(?P<analysis>.*?)<\|end_message\|>"
+    r"<\|message_model\|><\|content_text\|>(?P<final>.*?)(?:<\|end_message\|>)?(?:<\|[a-z_]+\|>)?$",
     re.DOTALL,
 )
 SKIPS = ("unsplit", "wrong", "too_long")
@@ -31,8 +41,36 @@ def split_harmony_turn(response: str) -> tuple[str, str] | None:
     return match["analysis"].strip(), match["final"].strip()
 
 
+def split_inkling_turn(response: str) -> tuple[str, str] | None:
+    """The (thinking, text) of one served Inkling model message, or None when ``response`` is not exactly one thinking
+    segment followed by one text segment."""
+    match = INKLING_TURN.match(response.strip())
+    if match is None or "<|" in match["analysis"] or "<|" in match["final"]:
+        return None
+    return match["analysis"].strip(), match["final"].strip()
+
+
+@dataclass(frozen=True)
+class TurnFormat:
+    """How to split a served turn, and the assistant message key the model's chat template reads its reasoning from."""
+
+    split: Callable[[str], tuple[str, str] | None]
+    reasoning_key: str
+
+
+TURN_FORMATS = {
+    "harmony": TurnFormat(split_harmony_turn, "thinking"),
+    "inkling": TurnFormat(split_inkling_turn, "reasoning_content"),
+}
+
+
 def build_rejection_rows(
-    records: list[dict], samples: list[dict[str, str]], per_task: int, max_chars: int, shortest: bool = False
+    records: list[dict],
+    samples: list[dict[str, str]],
+    per_task: int,
+    max_chars: int,
+    shortest: bool = False,
+    turn_format: TurnFormat = TURN_FORMATS["harmony"],
 ) -> tuple[list[dict], dict[str, int]]:
     """Rows of up to ``per_task`` usable samples of each record, the first in sample order or, with ``shortest``, the
     shortest analysis + final (which counters the length drift of training on long samples), and the count of every
@@ -45,7 +83,7 @@ def build_rejection_rows(
         spec = TaskSpec.from_json(record["task"])
         usable = []
         for sample, responses in enumerate(samples):
-            parts = split_harmony_turn(responses[record["id"]])
+            parts = turn_format.split(responses[record["id"]])
             if parts is None:
                 skipped["unsplit"] += 1
                 continue
@@ -68,7 +106,7 @@ def build_rejection_rows(
                     "messages": [
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": record["prompt"]},
-                        {"role": "assistant", "content": final, "thinking": analysis},
+                        {"role": "assistant", "content": final, turn_format.reasoning_key: analysis},
                     ],
                 }
             )
@@ -88,11 +126,16 @@ def main() -> None:
     parser.add_argument(
         "--shortest", action="store_true", help="keep the shortest correct samples of a task, not the first ones"
     )
+    parser.add_argument(
+        "--turn-format", default="harmony", choices=sorted(TURN_FORMATS), help="the model's turn layout"
+    )
     args = parser.parse_args()
     samples = read_answer_files(args.answers, SPLIT, args.model_slug)
     answered = set.intersection(*(set(sample) for sample in samples))
     records = [record for record in load_split_records(args.splits, [SPLIT])[SPLIT] if record["id"] in answered]
-    rows, skipped = build_rejection_rows(records, samples, args.per_task, args.max_chars, args.shortest)
+    rows, skipped = build_rejection_rows(
+        records, samples, args.per_task, args.max_chars, args.shortest, TURN_FORMATS[args.turn_format]
+    )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("".join(json.dumps(row) + "\n" for row in rows))
     tasks = len({row["id"].rsplit("-s", 1)[0] for row in rows})

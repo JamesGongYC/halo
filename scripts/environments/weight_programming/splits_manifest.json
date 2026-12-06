@@ -1,4 +1,22 @@
 {
+  "fresh-ood": {
+    "axes": {
+      "count-20": 58,
+      "fresh-wording": 55,
+      "kernel-7": 65,
+      "nor": 65,
+      "xnor": 57
+    },
+    "families": {
+      "color": 10,
+      "compose": 141,
+      "count": 63,
+      "line": 72,
+      "motif": 14
+    },
+    "records": 300,
+    "sha256": "089feb528729f4f7cc6d5ea41c4a07a77003c7ccabaecc65c1c69807464a5a9a"
+  },
   "test-id": {
     "axes": {
       "in-distribution": 500

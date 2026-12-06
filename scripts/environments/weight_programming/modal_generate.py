@@ -20,6 +20,7 @@ from scripts.environments.weight_programming.generation import (
     model_slug,
     write_answer_files,
 )
+from scripts.environments.weight_programming.modal_inkling2_loop import vllm_image as inkling2_loop_image
 from scripts.environments.weight_programming.tasks import SYSTEM_PROMPT
 
 VOLUME_PATH = "/mnt/halo"
@@ -56,8 +57,7 @@ def download_model(model: str) -> None:
     volume.commit()
 
 
-@app.function(image=generate_image, gpu="H100", timeout=7200, volumes={VOLUME_PATH: volume})
-def generate(
+def _generate(
     records: list[dict],
     model: str,
     system_prompt: str,
@@ -69,6 +69,7 @@ def generate(
     max_model_len: int,
     chat_template: str | None = None,
     skip_special_tokens: bool = True,
+    engine: str = "vllm",
 ) -> list[dict]:
     """Run ``generate_answers`` on one chunk of records on the GPU."""
     return generate_answers(
@@ -83,7 +84,24 @@ def generate(
         max_model_len,
         chat_template=chat_template,
         skip_special_tokens=skip_special_tokens,
+        text_only=engine == "inkling2-loop",
     )
+
+
+# One function per engine: Modal fixes a function's image and GPU when it is declared. ``inkling2-loop`` is vLLM's
+# Inkling 2 build with the vllm_inkling2_loop plugin (Inkling-2-Mini), whose quantized expert kernels need Blackwell.
+GENERATORS = {
+    "vllm": app.function(
+        image=generate_image, gpu="H100", timeout=7200, volumes={VOLUME_PATH: volume}, name="generate"
+    )(_generate),
+    "inkling2-loop": app.function(
+        image=inkling2_loop_image,
+        gpu="B200",
+        timeout=7200,
+        volumes={VOLUME_PATH: volume},
+        name="generate_inkling2_loop",
+    )(_generate),
+}
 
 
 def generate_chunked(arguments: dict, chunk_size: int, cache_dir: Path) -> list[dict]:
@@ -93,7 +111,8 @@ def generate_chunked(arguments: dict, chunk_size: int, cache_dir: Path) -> list[
     def map_chunks(chunks: list[list[dict]], shared: dict):
         if is_hub_model(shared["model"], VOLUME_PATH):
             download_model.remote(shared["model"])
-        return generate.map(chunks, kwargs=shared, order_outputs=False, return_exceptions=True)
+        generator = GENERATORS[shared.get("engine", "vllm")]
+        return generator.map(chunks, kwargs=shared, order_outputs=False, return_exceptions=True)
 
     return generate_in_chunks(arguments, chunk_size, cache_dir, map_chunks)
 
@@ -112,7 +131,11 @@ def main(
     max_model_len: int = 16384,
     limit: int = 0,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
+    engine: str = "vllm",
+    keep_special_tokens: bool = False,
 ) -> None:
+    if engine not in GENERATORS:
+        raise ValueError(f"--engine must be one of {sorted(GENERATORS)}, got {engine!r}")
     by_split = load_split_records(Path(splits), split.split(","), limit)
     arguments = {
         "model": model,
@@ -126,6 +149,8 @@ def main(
         "max_tokens": max_tokens,
         "seed": seed,
         "max_model_len": max_model_len,
+        "engine": engine,
+        "skip_special_tokens": not keep_special_tokens,
     }
     rows = generate_chunked(arguments, chunk_size, Path(out) / CHUNKS_DIR)
     write_answer_files(Path(out), model_slug(model), by_split, rows, n)
