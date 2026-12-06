@@ -18,7 +18,9 @@ from scripts.environments.weight_programming.tiny_cnn import (
     validate_weights,
 )
 
-FAMILIES = ("line", "motif", "count", "color", "compose", "dark_motif")
+FAMILIES = ("line", "motif", "count", "color", "compose", "dark_motif", "count3", "color3", "count4")
+# Families whose classes are bins of the lit-pixel count, cut at the thresholds n1 < n2 < ...
+COUNT_BIN_FAMILIES = ("count3", "count4")
 ORIENTATIONS = ("vertical", "horizontal", "diagonal", "antidiagonal")
 COLORS = ("red", "green", "blue")
 COMPOSE_OPS = ("and", "or", "and_not", "xor", "nor", "xnor")
@@ -125,6 +127,41 @@ _TEMPLATES = {
         "On a bright canvas, say yes when this exact 3x3 stencil appears in dark ink ('#' dark, '.' bright).",
         "The canvas is mostly 1s with a few 0s. Answer 1 if some 3x3 window matches the stencil below, '#' being "
         "a 0 cell and '.' a 1 cell, and 0 otherwise.",
+    ),
+    "count3": (
+        "Output class 0 if at most {n1} pixels are on, class 1 if more than {n1} but at most {n2} are on, and "
+        "class 2 if more than {n2} are on.",
+        "Build a three-way counter of lit pixels: class 0 for {n1} or fewer, class 1 for {n1_plus_one} to {n2}, "
+        "class 2 for more than {n2}.",
+        "Label 0 = {n1} or fewer pixels are 1. Label 1 = between {n1_plus_one} and {n2} pixels are 1. Label 2 = "
+        "more than {n2}.",
+        "Your network sorts images by how many bright pixels they have: up to {n1} is class 0, {n1_plus_one} "
+        "through {n2} is class 1, and more is class 2.",
+        "Tally the lit cells. A tally of {n1} or under is 0, from {n1_plus_one} to {n2} is 1, and past {n2} is 2.",
+    ),
+    "color3": (
+        "Every lit pixel is pure red, green or blue. Output class 0 if there are fewer {a} pixels than {b} pixels, "
+        "class 1 if the two counts are equal, and class 2 if there are more {a} pixels than {b} pixels.",
+        "Pixels are one-hot colors (red, green, blue). Class 0 when {b} pixels outnumber {a} pixels, class 1 on a "
+        "tie, class 2 when {a} pixels outnumber {b} pixels.",
+        "Label 0 = count({a}) < count({b}). Label 1 = count({a}) = count({b}). Label 2 = count({a}) > count({b}). "
+        "Each lit pixel has exactly one color.",
+        "Each colored cell is exactly one of red, green or blue. Say 0 when {a} cells are fewer than {b} cells, 1 "
+        "when they are as many, and 2 when they are more.",
+        "Compare the {a} tally with the {b} tally (every lit cell has one of the three colors). Answer 0 if the {a} "
+        "tally is smaller, 1 if the tallies are equal, and 2 if it is larger.",
+    ),
+    "count4": (
+        "Output class 0 if at most {n1} pixels are on, class 1 if {n1_plus_one} to {n2} are on, class 2 if "
+        "{n2_plus_one} to {n3} are on, and class 3 if more than {n3} are on.",
+        "Build a four-way counter of lit pixels: class 0 for {n1} or fewer, class 1 for {n1_plus_one} to {n2}, "
+        "class 2 for {n2_plus_one} to {n3}, class 3 for more than {n3}.",
+        "Label 0 = {n1} or fewer pixels are 1. Label 1 = {n1_plus_one} to {n2}. Label 2 = {n2_plus_one} to {n3}. "
+        "Label 3 = more than {n3}.",
+        "Your network sorts images by how many bright pixels they have: up to {n1} is class 0, {n1_plus_one} "
+        "through {n2} is class 1, {n2_plus_one} through {n3} is class 2, and more is class 3.",
+        "Tally the lit cells. A tally of {n1} or under is 0, {n1_plus_one} to {n2} is 1, {n2_plus_one} to {n3} is "
+        "2, and past {n3} is 3.",
     ),
 }
 
@@ -248,11 +285,22 @@ def label_image(spec: TaskSpec, image: np.ndarray) -> int:
         return int(is_present(build_mask(spec.params, kernel), 1.0 - image[0]))
     if spec.family == "count":
         return int(image[0].sum() > spec.params["n"])
+    if spec.family in COUNT_BIN_FAMILIES:
+        lit = image[0].sum()
+        return int(sum(lit > n for n in count_thresholds(spec)))
+    if spec.family == "color3":
+        a, b = COLORS.index(spec.params["a"]), COLORS.index(spec.params["b"])
+        return int(np.sign(image[a].sum() - image[b].sum())) + 1
     if spec.family == "color":
         a, b = COLORS.index(spec.params["a"]), COLORS.index(spec.params["b"])
         return int(image[a].sum() > image[b].sum())
     found_a, found_b = (is_present(build_mask(p, kernel), image[0]) for p in _primitives(spec))
     return int(compose_op_value(spec.params["op"], found_a, found_b))
+
+
+def count_thresholds(spec: TaskSpec) -> list[int]:
+    """The thresholds n1 < n2 < ... of a count-bin task; class k holds the images with more than k of them lit."""
+    return [spec.params[f"n{i}"] for i in range(1, spec.arch.classes)]
 
 
 def compose_op_value(op: str, found_a: bool, found_b: bool) -> bool:
@@ -324,6 +372,24 @@ def _draw_candidate(spec: TaskSpec, want: int, rng: np.random.Generator) -> np.n
         n = params["n"]
         count = n + 1 + int(rng.integers(0, 4)) if want else max(0, n - int(rng.integers(0, 4)))
         return _scatter(arch, [count], rng)
+    if spec.family in COUNT_BIN_FAMILIES:
+        cuts = count_thresholds(spec)
+        if want == 0:
+            count = max(0, cuts[0] - int(rng.integers(0, 4)))
+        elif want < len(cuts):
+            count = int(rng.integers(cuts[want - 1] + 1, cuts[want] + 1))
+        else:
+            count = cuts[-1] + 1 + int(rng.integers(0, 4))
+        return _scatter(arch, [count], rng)
+    if spec.family == "color3":
+        b_count = int(rng.integers(1, 8))
+        a_count = {0: b_count - int(rng.integers(1, b_count + 1)), 1: b_count, 2: b_count + int(rng.integers(1, 4))}
+        counts = [0, 0, 0]
+        counts[COLORS.index(params["a"])] = a_count[want]
+        counts[COLORS.index(params["b"])] = b_count
+        other = next(c for c in COLORS if c not in (params["a"], params["b"]))
+        counts[COLORS.index(other)] = int(rng.integers(0, 6))
+        return _scatter(arch, counts, rng)
     if spec.family == "color":
         b_count = int(rng.integers(0, 8))
         a_count = b_count + int(rng.integers(1, 4)) if want else max(0, b_count - int(rng.integers(0, 4)))
@@ -351,10 +417,12 @@ def _draw_candidate(spec: TaskSpec, want: int, rng: np.random.Generator) -> np.n
 
 
 def sample_images(spec: TaskSpec, n: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """``n`` images with balanced exact labels, alternating 1, 0, ...; raises if a class cannot be drawn."""
+    """``n`` images with balanced exact labels, cycling from the top class down (1, 0, ... for two classes); raises
+    if a class cannot be drawn."""
+    classes = spec.arch.classes
     images, labels = [], []
     for i in range(n):
-        want = 1 - i % 2
+        want = classes - 1 - i % classes
         for _ in range(MAX_SAMPLING_TRIES):
             image = _draw_candidate(spec, want, rng)
             if label_image(spec, image) == want:
@@ -367,9 +435,9 @@ def sample_images(spec: TaskSpec, n: int, rng: np.random.Generator) -> tuple[np.
 
 
 def is_sampleable(spec: TaskSpec) -> bool:
-    """Whether both classes of ``spec`` can be drawn, which a pattern that implies another can rule out."""
+    """Whether every class of ``spec`` can be drawn, which a pattern that implies another can rule out."""
     try:
-        sample_images(spec, 2, np.random.default_rng([spec.visible_seed, 3]))
+        sample_images(spec, spec.arch.classes, np.random.default_rng([spec.visible_seed, 3]))
     except RuntimeError:
         return False
     return True
@@ -392,6 +460,8 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
         if spec.family == "dark_motif":
             # Σ w·(1 - x) + b = Σ(-w)·x + (b + Σw)
             kernel, bias = -kernel, bias + float(kernel.sum())
+        if (arch.channels, arch.hidden, arch.pool) != (1, 0, "max"):
+            return _padded_detector(arch, kernel, bias)
         return {
             "conv_w": kernel[None, None].tolist(),
             "conv_b": [bias],
@@ -401,13 +471,27 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
     if spec.family == "count":
         kernel = np.zeros((1, 1, k, k))
         kernel[0, 0, mid, mid] = 1.0
-        return {
+        weights = {
             "conv_w": kernel.tolist(),
             "conv_b": [0.0],
             "out_w": [[0.0], [float(arch.conv_positions)]],
             "out_b": [params["n"] + 0.5, 0.0],
         }
-    if spec.family == "color":
+        return _route_through_hidden(weights, arch) if arch.hidden else weights
+    if spec.family in COUNT_BIN_FAMILIES:
+        # Logit k is k·s - Σ_{j<k} (n_j + ½) for s lit pixels, so the argmax steps up at each n_j + ½.
+        kernel = np.zeros((1, 1, k, k))
+        kernel[0, 0, mid, mid] = 1.0
+        positions = float(arch.conv_positions)
+        cuts = count_thresholds(spec)
+        return {
+            "conv_w": kernel.tolist(),
+            "conv_b": [0.0],
+            "out_w": [[float(c) * positions] for c in range(arch.classes)],
+            "out_b": [0.0 - sum(n + 0.5 for n in cuts[:c]) for c in range(arch.classes)],
+        }
+    if spec.family == "color3":
+        # Features are the a and b counts / positions; logits b - a - ½, 0, a - b - ½ (in counts) pick the sign.
         a, b = COLORS.index(params["a"]), COLORS.index(params["b"])
         kernel = np.zeros((2, 3, k, k))
         kernel[0, a, mid, mid], kernel[0, b, mid, mid] = 1.0, -1.0
@@ -416,19 +500,63 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
         return {
             "conv_w": kernel.tolist(),
             "conv_b": [0.0, 0.0],
+            "out_w": [[-positions, positions], [0.0, 0.0], [positions, -positions]],
+            "out_b": [-0.5, 0.0, -0.5],
+        }
+    if spec.family == "color":
+        a, b = COLORS.index(params["a"]), COLORS.index(params["b"])
+        kernel = np.zeros((2, 3, k, k))
+        kernel[0, a, mid, mid], kernel[0, b, mid, mid] = 1.0, -1.0
+        kernel[1, a, mid, mid], kernel[1, b, mid, mid] = -1.0, 1.0
+        positions = float(arch.conv_positions)
+        weights = {
+            "conv_w": kernel.tolist(),
+            "conv_b": [0.0, 0.0],
             "out_w": [[0.0, 0.0], [positions, -positions]],
             "out_b": [0.0, -0.5],
         }
+        return _route_through_hidden(weights, arch) if arch.hidden else weights
     filters = [_matched_filter(build_mask(p, k)) for p in _primitives(spec)]
     hid_w, hid_b, out_row, out_b = _COMPOSE_READOUT[params["op"]]
+    spare = arch.hidden - 2
     return {
         "conv_w": [[f[0].tolist()] for f in filters],
         "conv_b": [f[1] for f in filters],
-        "hid_w": [list(row) for row in hid_w],
-        "hid_b": list(hid_b),
-        "out_w": [[0.0, 0.0], list(out_row)],
+        "hid_w": [list(row) for row in hid_w] + [[0.0, 0.0]] * spare,
+        "hid_b": list(hid_b) + [0.0] * spare,
+        "out_w": [[0.0, 0.0] + [0.0] * spare, list(out_row) + [0.0] * spare],
         "out_b": [out_b, 0.0],
     }
+
+
+def _route_through_hidden(weights: dict[str, list], arch: Arch) -> dict[str, list]:
+    """``weights`` of a network without a hidden layer, rewritten for ``arch``'s hidden layer: the first units copy
+    the pooled features, which ReLU leaves as they are because they are never negative, and the rest stay 0."""
+    hid_w = np.zeros((arch.hidden, arch.channels))
+    hid_w[: arch.channels, : arch.channels] = np.eye(arch.channels)
+    out_w = np.zeros((arch.classes, arch.hidden))
+    out_w[:, : arch.channels] = np.asarray(weights["out_w"])
+    return {**weights, "hid_w": hid_w.tolist(), "hid_b": [0.0] * arch.hidden, "out_w": out_w.tolist()}
+
+
+def _padded_detector(arch: Arch, kernel: np.ndarray, bias: float) -> dict[str, list]:
+    """A one-pattern detector in a network with spare channels or hidden units, or average pooling: channel 0 holds
+    the matched filter, every other weight is 0, and an average pool's readout is scaled by the position count so
+    one match still lifts class 1 above 0.5."""
+    scale = float(arch.conv_positions) if arch.pool == "avg" else 1.0
+    conv_w = np.zeros((arch.channels, 1, arch.kernel, arch.kernel))
+    conv_w[0, 0] = kernel
+    weights = {"conv_w": conv_w.tolist(), "conv_b": [bias] + [0.0] * (arch.channels - 1)}
+    features = arch.channels
+    if arch.hidden:
+        hid_w = np.zeros((arch.hidden, arch.channels))
+        hid_w[0, 0] = 1.0
+        weights["hid_w"], weights["hid_b"] = hid_w.tolist(), [0.0] * arch.hidden
+        features = arch.hidden
+    out_w = np.zeros((2, features))
+    out_w[1, 0] = scale
+    weights["out_w"], weights["out_b"] = out_w.tolist(), [0.5, 0.0]
+    return weights
 
 
 def _grid(image: np.ndarray, dark: bool, symbols: Symbols) -> str:
@@ -462,7 +590,8 @@ def _describe_network(arch: Arch) -> str:
         steps.append(f"4. hidden layer: h = ReLU(hid_w @ features + hid_b), {arch.hidden} units")
     steps.append(
         f"{len(steps) + 1}. output: logits = out_w @ {'h' if arch.hidden else 'features'} + out_b, "
-        f"{arch.classes} logits; the predicted class is the argmax, and a tie goes to class 0"
+        f"{arch.classes} logits; the predicted class is the argmax, and a tie goes to "
+        + ("class 0" if arch.classes == 2 else "the lowest tied class")
     )
     shapes = "\n".join(f"  {name}: {list(shape)}" for name, shape in arch.shapes().items())
     return "\n".join(steps) + "\n\nAnswer with one JSON object with exactly these keys and shapes:\n" + shapes
@@ -498,7 +627,10 @@ def build_prompt(spec: TaskSpec, symbols: Symbols | None = None) -> str:
         task = template.format(length=params["length"], orientation=_ORIENTATION_TEXT[params["orientation"]])
     elif spec.family == "count":
         task = template.format(n=params["n"], n_plus_one=params["n"] + 1)
-    elif spec.family == "color":
+    elif spec.family in COUNT_BIN_FAMILIES:
+        cuts = {f"n{i}": n for i, n in enumerate(count_thresholds(spec), start=1)}
+        task = template.format(**cuts, **{f"{name}_plus_one": n + 1 for name, n in cuts.items()})
+    elif spec.family in ("color", "color3"):
         task = template.format(a=params["a"], b=params["b"])
     elif spec.family == "compose":
         task = (

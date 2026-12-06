@@ -116,10 +116,17 @@ def test_shortest_keeps_the_shortest_correct_samples_whatever_their_order():
     assert [row["id"][-3:] for row in shortest] == ["-s3", "-s2"]
 
 
-def test_a_record_outside_train_is_refused():
-    record = build_split("test-id", 1)[0]
-    with pytest.raises(ValueError, match="train only"):
+@pytest.mark.parametrize("split", ["test-id", "val-arch", "fresh-arch-2"])
+def test_a_record_outside_the_training_splits_is_refused(split):
+    record = build_split(split, 1)[0]
+    with pytest.raises(ValueError, match="training splits only"):
         rejection_rows.build_rejection_rows([record], [{record["id"]: _turn("a", _oracle(record))}], 1, 10**6)
+
+
+def test_a_train_arch_record_gives_a_row():
+    record = build_split("train-arch", 1)[0]
+    rows, _ = rejection_rows.build_rejection_rows([record], [{record["id"]: _turn("a", _oracle(record))}], 1, 10**6)
+    assert [row["id"] for row in rows] == [f"{record['id']}-s0"]
 
 
 def test_the_command_writes_rows_from_answer_files(tmp_path, monkeypatch, capsys):
@@ -139,6 +146,24 @@ def test_the_command_writes_rows_from_answer_files(tmp_path, monkeypatch, capsys
     written = [json.loads(line) for line in out.read_text().splitlines()]
     assert [row["id"] for row in written] == [f"{records[0]['id']}-s0"]
     assert "1 rows from 1 of 2 train tasks" in capsys.readouterr().out
+
+
+def test_the_command_reads_train_arch_with_split(tmp_path, monkeypatch, capsys):
+    records = build_split("train-arch", 2)
+    splits, answers, out = tmp_path / "splits", tmp_path / "answers", tmp_path / "rows.jsonl"
+    splits.mkdir()
+    (splits / "train-arch.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    rows = [
+        {"id": r["id"], "sample": 0, "response": _turn("why", _oracle(r)), "finish_reason": "stop",
+         "completion_tokens": 1}
+        for r in records
+    ]  # fmt: skip
+    write_answer_files(answers, "org-model", {"train-arch": records}, rows, 1)
+    argv = ["rejection_rows", "--answers", str(answers), "--splits", str(splits), "--out", str(out)]
+    monkeypatch.setattr("sys.argv", [*argv, "--split", "train-arch"])
+    rejection_rows.main()
+    assert len(out.read_text().splitlines()) == 2
+    assert "2 rows from 2 of 2 train-arch tasks" in capsys.readouterr().out
 
 
 if __name__ == "__main__":

@@ -10,6 +10,9 @@ import numpy as np
 import pytest
 
 from scripts.environments.weight_programming.splits import (
+    ARCH_VARIANTS,
+    BASE_SPLITS,
+    FRESH_ARCH_AXES,
     FRESH_AXES,
     FRESH_OPS,
     FRESH_TEMPLATE,
@@ -18,6 +21,7 @@ from scripts.environments.weight_programming.splits import (
     SPLITS,
     build_split,
     find_leaks,
+    network_split,
     sample_task,
     write_splits,
 )
@@ -32,12 +36,14 @@ from scripts.environments.weight_programming.tasks import (
     build_prompt,
     compose_op_value,
     implies,
+    label_image,
     score_response,
 )
 from scripts.environments.weight_programming.tiny_cnn import (
     MAX_ABS_WEIGHT,
     WeightFormatError,
     find_weights_json,
+    forward,
     reward_from_accuracy,
     validate_weights,
 )
@@ -209,6 +215,7 @@ def test_write_splits_reproduces_the_pinned_hashes(tmp_path):
 # sha256 over the prompts of one train spec per family (dark_motif from test-ood) in all four templates,
 # taken before ``Symbols`` existed.
 _PRE_SYMBOLS_PROMPT_DIGEST = "9e703791ce366e1c808178deaaf9a9b85bd9e838965539df5d5e14dec09336d9"
+_PRE_SYMBOLS_FAMILIES = ("line", "motif", "count", "color", "compose", "dark_motif")
 
 
 def _first_spec(family: str, split: str = "train", **fields) -> TaskSpec:
@@ -222,7 +229,7 @@ def _stencil_and_grid_rows(prompt: str, spec: TaskSpec) -> list[str]:
 
 def test_the_default_prompt_of_every_family_and_template_is_byte_identical_to_the_one_before_symbols():
     digest = hashlib.sha256()
-    for family in FAMILIES:
+    for family in _PRE_SYMBOLS_FAMILIES:
         base = _first_spec(family, "test-ood" if family == "dark_motif" else "train")
         for template in range(4):
             digest.update(build_prompt(replace(base, template=template)).encode())
@@ -327,6 +334,131 @@ def test_find_leaks_reports_a_fresh_rule_or_wording_outside_fresh_ood(change):
     spec = replace(spec, params={**spec.params, "op": change["op"]}) if "op" in change else replace(spec, **change)
     leaked = {**record, "task": spec.to_json(), "prompt": build_prompt(spec)}
     assert any("held out for fresh-ood" in leak for leak in find_leaks({"train": [leaked]}))
+
+
+def test_fresh_arch_keeps_train_tasks_and_changes_only_the_network():
+    specs = [TaskSpec.from_json(r["task"]) for r in build_split("fresh-arch", count=60)]
+    assert {s.axis for s in specs} == set(FRESH_ARCH_AXES)
+    for spec in specs:
+        arch = spec.arch
+        assert (arch.size, arch.kernel, arch.in_channels) == (12, 3, 1)
+        assert spec.template in (0, 1, 2)
+        if spec.axis == "motif-avg-pool":
+            assert spec.family == "motif" and (arch.pool, arch.channels, arch.hidden, arch.classes) == ("avg", 1, 0, 2)
+        if spec.axis == "line-wide":
+            assert spec.family == "line" and (arch.pool, arch.channels, arch.hidden, arch.classes) == ("max", 2, 2, 2)
+            assert spec.params["length"] == 3
+        if spec.axis == "count-3-class":
+            assert spec.family == "count3" and (arch.pool, arch.classes) == ("avg", 3)
+            assert 3 <= spec.params["n1"] < spec.params["n2"] - 2 <= spec.params["n1"] + 6
+
+
+@pytest.mark.parametrize("split", sorted(SPLITS))
+def test_every_split_draws_only_its_own_networks(split):
+    allowed = "standard" if split in BASE_SPLITS else split
+    for spec in _tasks(split, 300, seed=5):
+        assert network_split(spec) == allowed, (split, spec.family, spec.arch)
+
+
+@pytest.mark.parametrize("split", sorted(ARCH_VARIANTS))
+def test_each_network_change_split_draws_every_axis_with_its_change(split):
+    specs = [TaskSpec.from_json(r["task"]) for r in build_split(split, count=80)]
+    assert {s.axis for s in specs} == set(ARCH_VARIANTS[split])
+    for spec in specs:
+        family, change = ARCH_VARIANTS[split][spec.axis]
+        assert spec.family == family
+        assert all(getattr(spec.arch, name) == value for name, value in change.items()), (spec.axis, spec.arch)
+        assert (spec.arch.size, spec.arch.kernel) == (12, 3) and spec.template in (0, 1, 2)
+
+
+def test_no_network_change_is_owned_by_two_splits():
+    owners = {}
+    for split, axes in ARCH_VARIANTS.items():
+        for family, change in axes.values():
+            spec = next(s for s in _tasks(split, 200, seed=11) if s.family == family and network_split(s) == split)
+            key = (family, spec.arch.pool, spec.arch.channels, spec.arch.hidden, spec.arch.classes)
+            assert owners.setdefault(key, split) == split
+    assert len(owners) == sum(len(axes) for axes in ARCH_VARIANTS.values())
+
+
+def test_find_leaks_reports_a_fresh_arch_network_outside_fresh_arch():
+    record = next(r for r in build_split("train", count=40) if r["family"] == "motif")
+    spec = TaskSpec.from_json(record["task"])
+    spec = replace(spec, arch=replace(spec.arch, pool="avg"))
+    leaked = {**record, "task": spec.to_json(), "prompt": build_prompt(spec)}
+    assert any("held out for fresh-arch" in leak for leak in find_leaks({"train": [leaked]}))
+
+
+def test_three_class_count_labels_and_oracle_switch_at_both_thresholds():
+    spec = next(s for s in _tasks("fresh-arch", 60, seed=7) if s.family == "count3")
+    n1, n2 = spec.params["n1"], spec.params["n2"]
+    weights = {k: np.asarray(v, dtype=np.float64) for k, v in build_oracle_weights(spec).items()}
+    inner = [(r, c) for r in range(2, 10) for c in range(2, 10)]
+    for lit, want in [(0, 0), (n1, 0), (n1 + 1, 1), (n2, 1), (n2 + 1, 2), (n2 + 4, 2)]:
+        image = np.zeros((1, 12, 12))
+        for r, c in inner[:lit]:
+            image[0, r, c] = 1.0
+        assert label_image(spec, image) == want, (lit, want)
+        assert int(np.argmax(forward(weights, spec.arch, image[None])[0])) == want, (lit, want)
+
+
+@pytest.mark.parametrize(
+    ("source", "target"), [("train-arch", "val"), ("val-arch", "train"), ("fresh-arch-2", "test-ood")]
+)
+def test_find_leaks_reports_a_changed_network_outside_its_split(source, target):
+    record = build_split(source, count=1)[0]
+    leaked = {**record, "id": f"{target}-00000", "split": target}
+    assert any(f"held out for {source}" in leak for leak in find_leaks({target: [leaked]}))
+
+
+def test_three_color_classes_switch_at_the_tie():
+    spec = next(s for s in _tasks("train-arch", 80, seed=12) if s.family == "color3")
+    weights = {k: np.asarray(v, dtype=np.float64) for k, v in build_oracle_weights(spec).items()}
+    a, b = ("red", "green", "blue").index(spec.params["a"]), ("red", "green", "blue").index(spec.params["b"])
+    inner = [(r, c) for r in range(2, 10) for c in range(2, 10)]
+    for a_count, b_count, want in [(0, 1, 0), (2, 5, 0), (3, 3, 1), (0, 0, 1), (4, 3, 2), (6, 1, 2)]:
+        image = np.zeros((3, 12, 12))
+        for r, c in inner[:a_count]:
+            image[a, r, c] = 1.0
+        for r, c in inner[a_count : a_count + b_count]:
+            image[b, r, c] = 1.0
+        assert label_image(spec, image) == want, (a_count, b_count)
+        assert int(np.argmax(forward(weights, spec.arch, image[None])[0])) == want, (a_count, b_count)
+
+
+def test_four_class_count_switches_at_each_threshold():
+    spec = next(s for s in _tasks("fresh-arch-2", 80, seed=13) if s.family == "count4")
+    n1, n2, n3 = spec.params["n1"], spec.params["n2"], spec.params["n3"]
+    weights = {k: np.asarray(v, dtype=np.float64) for k, v in build_oracle_weights(spec).items()}
+    inner = [(r, c) for r in range(2, 10) for c in range(2, 10)]
+    for lit, want in [(n1, 0), (n1 + 1, 1), (n2, 1), (n2 + 1, 2), (n3, 2), (n3 + 1, 3), (n3 + 4, 3)]:
+        image = np.zeros((1, 12, 12))
+        for r, c in inner[:lit]:
+            image[0, r, c] = 1.0
+        assert label_image(spec, image) == want, (lit, want)
+        assert int(np.argmax(forward(weights, spec.arch, image[None])[0])) == want, (lit, want)
+    _, labels = build_eval_set(spec, n=80)
+    assert np.bincount(labels).tolist() == [20, 20, 20, 20]
+
+
+def test_four_class_prompt_names_every_bin():
+    spec = next(s for s in _tasks("fresh-arch-2", 80, seed=14) if s.family == "count4")
+    prompt = build_prompt(spec)
+    assert "4 logits" in prompt and "out_w: [4, 1]" in prompt and str(spec.params["n3"]) in prompt
+
+
+def test_three_class_eval_set_is_balanced():
+    spec = next(s for s in _tasks("fresh-arch", 60, seed=8) if s.family == "count3")
+    _, labels = build_eval_set(spec, n=60)
+    assert np.bincount(labels).tolist() == [20, 20, 20]
+
+
+def test_three_class_prompt_states_three_logits_and_the_tie_rule():
+    spec = next(s for s in _tasks("fresh-arch", 60, seed=9) if s.family == "count3")
+    prompt = build_prompt(spec)
+    assert "3 logits" in prompt and "the lowest tied class" in prompt and "out_w: [3, 1]" in prompt
+    two_class = build_prompt(_first_spec("count"))
+    assert "a tie goes to class 0" in two_class
 
 
 if __name__ == "__main__":

@@ -15,9 +15,14 @@ from scripts.environments.weight_programming.tasks import FAMILIES, build_oracle
 def _one_task_per_family() -> dict:
     rng = np.random.default_rng(0)
     found = {}
-    while len(found) < len(FAMILIES):
+    while len(found) < 6:
         spec = sample_task(rng, "test-ood" if len(found) % 2 else "train")
         found.setdefault(spec.family, spec)
+    # The network-change families live only in their own splits, drawn after the others so their tasks stay the same.
+    for family, split in (("count3", "fresh-arch"), ("color3", "train-arch"), ("count4", "fresh-arch-2")):
+        while family not in found:
+            spec = sample_task(rng, split)
+            found.setdefault(spec.family, spec)
     return found
 
 
