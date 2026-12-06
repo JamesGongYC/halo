@@ -1,0 +1,107 @@
+{
+  "fresh-arch": {
+    "prompts": 240,
+    "samples": 3,
+    "pass_at_1": 0.0,
+    "pass_at_1_per_sample": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "parse_failures": 711,
+    "overall": {
+      "n": 720,
+      "reward": 0.0,
+      "accuracy": 0.5,
+      "parse_failures": 711
+    },
+    "by_axis": {
+      "count-3-class": {
+        "n": 222,
+        "reward": 0.0,
+        "accuracy": null,
+        "parse_failures": 222
+      },
+      "line-wide": {
+        "n": 225,
+        "reward": 0.0,
+        "accuracy": null,
+        "parse_failures": 225
+      },
+      "motif-avg-pool": {
+        "n": 273,
+        "reward": 0.0,
+        "accuracy": 0.5,
+        "parse_failures": 264
+      }
+    },
+    "by_family": {
+      "count3": {
+        "n": 222,
+        "reward": 0.0,
+        "accuracy": null,
+        "parse_failures": 222
+      },
+      "line": {
+        "n": 225,
+        "reward": 0.0,
+        "accuracy": null,
+        "parse_failures": 225
+      },
+      "motif": {
+        "n": 273,
+        "reward": 0.0,
+        "accuracy": 0.5,
+        "parse_failures": 264
+      }
+    },
+    "verified_best_of_n": {
+      "overall": {
+        "n": 240,
+        "reward": 0.0,
+        "accuracy": 0.5,
+        "parse_failures": 233
+      },
+      "by_axis": {
+        "count-3-class": {
+          "n": 74,
+          "reward": 0.0,
+          "accuracy": null,
+          "parse_failures": 74
+        },
+        "line-wide": {
+          "n": 75,
+          "reward": 0.0,
+          "accuracy": null,
+          "parse_failures": 75
+        },
+        "motif-avg-pool": {
+          "n": 91,
+          "reward": 0.0,
+          "accuracy": 0.5,
+          "parse_failures": 84
+        }
+      },
+      "by_family": {
+        "count3": {
+          "n": 74,
+          "reward": 0.0,
+          "accuracy": null,
+          "parse_failures": 74
+        },
+        "line": {
+          "n": 75,
+          "reward": 0.0,
+          "accuracy": null,
+          "parse_failures": 75
+        },
+        "motif": {
+          "n": 91,
+          "reward": 0.0,
+          "accuracy": 0.5,
+          "parse_failures": 84
+        }
+      }
+    }
+  }
+}

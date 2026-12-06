@@ -24,13 +24,15 @@ from scripts.environments.weight_programming.tasks import (
 )
 from scripts.environments.weight_programming.tiny_cnn import Arch
 
-# fresh-ood is drawn last, so it never changes the others; it is scored once per submitted model, after selection.
+# fresh-ood and fresh-arch are drawn last, so they never change the others; each is scored once per submitted
+# model, after selection. fresh-arch keeps the tasks of training and changes only the network a model must write.
 SPLITS = {
     "train": (1000, 20000),
     "val": (2000, 300),
     "test-id": (3000, 500),
     "test-ood": (4000, 600),
     "fresh-ood": (5000, 300),
+    "fresh-arch": (6000, 240),
 }
 MANIFEST_PATH = Path(__file__).with_name("splits_manifest.json")
 TRAIN_BUCKETS = frozenset(range(7))
@@ -44,6 +46,7 @@ VAL_AXES = ("unseen-motif", "unseen-threshold", "unseen-color-pair", "larger-ima
 OOD_AXES = ("xor", "dark-motif", "held-out-motif", "kernel-5", "count-16", "paraphrase")
 FRESH_AXES = ("nor", "xnor", "kernel-7", "count-20", "fresh-wording")
 FRESH_OPS = ("nor", "xnor")
+FRESH_ARCH_AXES = ("motif-avg-pool", "line-wide", "count-3-class")
 PARAPHRASE_TEMPLATE = 3
 FRESH_TEMPLATE = 4
 _MOTIF_POOL = build_motif_pool()
@@ -151,6 +154,31 @@ def _fresh_task(rng: np.random.Generator, axis: str) -> tuple[str, dict, Arch]:
     return _train_task(rng)
 
 
+def _fresh_arch_task(rng: np.random.Generator, axis: str) -> tuple[str, dict, Arch]:
+    """A train-distribution task in a network no other split uses: average pooling for a motif, spare channels and
+    a hidden layer for a line, or a third output class for a count."""
+    if axis == "motif-avg-pool":
+        return (
+            "motif",
+            _motif(rng, TRAIN_BUCKETS),
+            Arch(in_channels=1, size=12, kernel=3, channels=1, pool="avg", hidden=0),
+        )
+    if axis == "line-wide":
+        return "line", _line(rng), Arch(in_channels=1, size=12, kernel=3, channels=2, pool="max", hidden=2)
+    n1 = int(rng.integers(3, 16))
+    params = {"n1": n1, "n2": n1 + int(rng.integers(3, 9))}
+    return "count3", params, Arch(in_channels=1, size=12, kernel=3, channels=1, pool="avg", hidden=0, classes=3)
+
+
+def _is_fresh_arch(spec: TaskSpec) -> bool:
+    arch = spec.arch
+    return (
+        arch.classes != 2
+        or (spec.family == "motif" and arch.pool == "avg")
+        or (spec.family == "line" and (arch.channels, arch.hidden) != (1, 0))
+    )
+
+
 def _draw_task(rng: np.random.Generator, split: str) -> TaskSpec:
     template, axis = int(rng.integers(0, 3)), "in-distribution"
     if split in ("train", "test-id"):
@@ -166,6 +194,9 @@ def _draw_task(rng: np.random.Generator, split: str) -> TaskSpec:
         axis = _pick(rng, FRESH_AXES)
         family, params, arch = _fresh_task(rng, axis)
         template = FRESH_TEMPLATE if axis == "fresh-wording" else template
+    elif split == "fresh-arch":
+        axis = _pick(rng, FRESH_ARCH_AXES)
+        family, params, arch = _fresh_arch_task(rng, axis)
     else:
         raise ValueError(f"unknown split {split!r}; expected one of {sorted(SPLITS)}")
     return TaskSpec(
@@ -181,7 +212,7 @@ def _draw_task(rng: np.random.Generator, split: str) -> TaskSpec:
 
 
 def sample_task(rng: np.random.Generator, split: str) -> TaskSpec:
-    """One task of ``split`` whose two classes can both be drawn; validation and the held-out test name the axis
+    """One task of ``split`` whose classes can all be drawn; validation and the held-out test name the axis
     on which they leave training."""
     while True:
         spec = _draw_task(rng, split)
@@ -243,7 +274,7 @@ def find_leaks(records_by_split: dict[str, list[dict]]) -> list[str]:
             other = owners.setdefault(record["prompt"], record["id"])
             if other != record["id"]:
                 leaks.append(f"{record['id']} repeats the prompt of {other}")
-    for split in ("val", "test-ood", "fresh-ood"):
+    for split in ("val", "test-ood", "fresh-ood", "fresh-arch"):
         for record, spec in zip(records_by_split.get(split, []), specs.get(split, []), strict=True):
             if spec.axis in ("unseen-motif", "held-out-motif") and _motifs_of(spec) <= train_motifs:
                 leaks.append(f"{record['id']} ({spec.axis}) uses only motifs seen in train")
@@ -260,6 +291,10 @@ def find_leaks(records_by_split: dict[str, list[dict]]) -> list[str]:
         for record, spec in zip(records_by_split.get(split, []), specs.get(split, []), strict=True):
             if spec.template == FRESH_TEMPLATE or spec.params.get("op") in FRESH_OPS:
                 leaks.append(f"{record['id']} uses a wording or rule held out for fresh-ood")
+    for split in ("train", "val", "test-id", "test-ood", "fresh-ood"):
+        for record, spec in zip(records_by_split.get(split, []), specs.get(split, []), strict=True):
+            if _is_fresh_arch(spec):
+                leaks.append(f"{record['id']} uses a network held out for fresh-arch")
     return leaks
 
 

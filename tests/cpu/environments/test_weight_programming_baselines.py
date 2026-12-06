@@ -15,8 +15,12 @@ from scripts.environments.weight_programming.tasks import FAMILIES, build_oracle
 def _one_task_per_family() -> dict:
     rng = np.random.default_rng(0)
     found = {}
-    while len(found) < len(FAMILIES):
+    while len(found) < len(FAMILIES) - 1:
         spec = sample_task(rng, "test-ood" if len(found) % 2 else "train")
+        found.setdefault(spec.family, spec)
+    # count3 lives only in fresh-arch, drawn after the others so their tasks stay the same.
+    while "count3" not in found:
+        spec = sample_task(rng, "fresh-arch")
         found.setdefault(spec.family, spec)
     return found
 

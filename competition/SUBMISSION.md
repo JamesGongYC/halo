@@ -63,10 +63,19 @@ vLLM 0.32.0.
 | fresh-ood fifth wording, the soup | 0.0 | 1.0 |
 | fresh-ood reward, the previous soup (v4 rows) | 0.001 | 0.726 |
 | fresh-ood reward, v3 (frozen before test-ood shaped anything), mean of seeds 42, 1 and 2 | 0.001 | 0.629 |
+| fresh-arch reward (240 tasks of the training kinds whose network changes, built after the choice, scored once), the soup | 0.0 | 0.438 |
+| fresh-arch, verified best-of-3, the soup | 0.0 | 0.590 |
+| fresh-arch motif-avg-pool (average pooling in place of max), the soup | 0.0 | 0.671 |
+| fresh-arch line-wide (a spare conv channel and hidden unit), the soup | 0.0 | 0.576 |
+| fresh-arch count-3-class (three output logits), the soup | 0.0 | 0.013 |
 
 This soup replaced the previous one, the same recipe on v4 rows, by a rule fixed in issue #75 before its eval: the
 seeds' val mean above 0.960, then the soup's val above the previous soup's 0.974. It scored 0.976, a margin of 2 of
-900 val answers, so val alone barely separates the two soups; test-ood played no part in the choice. The three seeds
+900 val answers, so val alone barely separates the two soups; test-ood played no part in the choice.
+A bootstrap over tasks (10,000 resamples, paired) puts that val margin at +0.002 (95% interval -0.009 to +0.014),
+within noise, and the test-ood gain over the previous soup at +0.062 (+0.044 to +0.082). An audit of the 12,000
+rows found none that matches an eval prompt or uses a held-out kind, and the hidden images come from a seed separate
+from the prompt's examples. The three seeds
 each fail xor in their own way, one computing "B and not A" and the other two writing a constant output in part of
 their answers, and their average computes xor in nearly every answer.
 
@@ -78,6 +87,9 @@ fresh-ood checks the redesigns on tasks nobody tuned against: 300 tasks whose ru
 count range (20) and wording appear in no other split. It was built after the choice, each model was scored on it
 once, and it chose nothing. The gains hold there: v3 0.629 over its 3 seeds, the v4 soup 0.726, ours 0.892.
 
+The `fresh-arch` split, built later under the same rule, keeps the tasks of training and changes only the network the model
+must write. There ours scores 0.438, and 0.013 on a three-class counter. Limits says what that means.
+
 After this soup was submitted, six more candidates were each tried under a rule fixed before its eval. None met its
 rule, so they appear only as points marked not submitted. The strongest reads each motif row by row through the
 legend. Its soup scores 0.940 on test-ood and 0.741 on dark motifs, but its val is 0.921, and its rule needed above
@@ -88,7 +100,8 @@ and v5 seeds breaks compose and scores 0.678.
 `competition/artifacts/qwen/` holds the runs behind every point. `reports/` has each eval report, the forgetting
 reports and each soup's provenance. `logs/` has the training, soup and eval logs, with local paths redacted.
 `answers/` has the val and test answer files of every model in the points, so the scores can be checked without a GPU.
-The fresh-ood answer files stay unopened until after the cutoff, as the fresh-ood rule says, and go to the HF dataset.
+The answer files of both late splits stay unopened until after the cutoff, as their rules say, and go to the HF
+dataset.
 
 ## How to reproduce
 
@@ -100,7 +113,7 @@ checkpoint to score ours:
 python -m scripts.environments.weight_programming.evaluate --model Qwen/Qwen3-4B-Instruct-2507 --splits /tmp/wp-splits --out /tmp/wp-eval
 ```
 
-`--split fresh-ood` scores the fresh-ood split the same way.
+`--split fresh-ood` and `--split fresh-arch` score those splits the same way.
 
 One GPU; we measured on an H100. `run.command`, the same eval with `--limit 50 --n 1` on our checkpoint, takes about
 4 minutes there with the download. It is added once the Hugging Face repos exist. Training: `derivations.py --per-family 2400 --limit 12000 --seed 0 --compose-steps truth-table
@@ -124,6 +137,12 @@ On Modal, `modal_train.py run_sft` trains and merges one seed, and `modal_soup.p
 Halo at `base_commit` and the Qwen3-4B-Instruct-2507 weights. GSM8K and MMLU are used only to measure forgetting.
 
 ## Limits
+
+It learned the networks it trained on more than the skill of writing weights. The `fresh-arch` split keeps the training tasks
+and changes only the network asked for: average pooling in place of max, a spare conv channel and hidden unit, or
+three output logits. There the soup scores 0.438 (verified best-of-3 0.590), against 0.892 on fresh-ood. On the
+three-class pixel counter it scores 0.013: its accuracy, 0.308, sits at the chance of one in three, though only 6
+of 222 answers fail to parse. Every training row writes two output logits.
 
 Dark motifs, drawn with inverted polarity, stay unsolved: 0.093 for the soup and 0.043 over its 3 seeds, down from
 0.147 for the previous soup. This soup reads the legend right in 19% of its dark-motif answers, its weights follow
