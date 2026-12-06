@@ -1,0 +1,27 @@
+{
+  "model": "/mnt/halo/runs/wp-wise-v5-soup-a050/merged",
+  "benchmarks": {
+    "gsm8k": {
+      "questions": 200,
+      "samples": 3,
+      "accuracy": 0.9133,
+      "accuracy_per_sample": [
+        0.92,
+        0.905,
+        0.915
+      ],
+      "no_final_answer_rate": 0.0017
+    },
+    "mmlu": {
+      "questions": 200,
+      "samples": 3,
+      "accuracy": 0.76,
+      "accuracy_per_sample": [
+        0.75,
+        0.77,
+        0.76
+      ],
+      "no_final_answer_rate": 0.0083
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "soup_of": [
+    "/mnt/halo/runs/wp-soup-v5b-swap-12k/merged",
+    "/mnt/halo/hf/hub/models--Qwen--Qwen3-4B-Instruct-2507/snapshots/cdbee75f17c01a7cc42f958dc650907174af0554"
+  ],
+  "method": "elementwise mean in fp32",
+  "averaged": 398,
+  "copied": 0
+}

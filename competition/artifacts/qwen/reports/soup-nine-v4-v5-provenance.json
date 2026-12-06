@@ -1,0 +1,16 @@
+{
+  "soup_of": [
+    "/mnt/halo/runs/wp-sft-derivation-v4-12k-seed42/merged",
+    "/mnt/halo/runs/wp-sft-derivation-v4-12k-seed1/merged",
+    "/mnt/halo/runs/wp-sft-derivation-v4-12k-seed2/merged",
+    "/mnt/halo/runs/wp-sft-derivation-v5tt-12k-seed42/merged",
+    "/mnt/halo/runs/wp-sft-derivation-v5tt-12k-seed1/merged",
+    "/mnt/halo/runs/wp-sft-derivation-v5tt-12k-seed2/merged",
+    "/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed42/merged",
+    "/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed1/merged",
+    "/mnt/halo/runs/wp-sft-derivation-v5b-swap-12k-seed2/merged"
+  ],
+  "method": "elementwise mean in fp32",
+  "averaged": 398,
+  "copied": 0
+}
