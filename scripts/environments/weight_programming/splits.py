@@ -24,7 +24,14 @@ from scripts.environments.weight_programming.tasks import (
 )
 from scripts.environments.weight_programming.tiny_cnn import Arch
 
-SPLITS = {"train": (1000, 20000), "val": (2000, 300), "test-id": (3000, 500), "test-ood": (4000, 600)}
+# fresh-ood is drawn last, so it never changes the others; it is scored once per submitted model, after selection.
+SPLITS = {
+    "train": (1000, 20000),
+    "val": (2000, 300),
+    "test-id": (3000, 500),
+    "test-ood": (4000, 600),
+    "fresh-ood": (5000, 300),
+}
 MANIFEST_PATH = Path(__file__).with_name("splits_manifest.json")
 TRAIN_BUCKETS = frozenset(range(7))
 VAL_BUCKETS = frozenset({7})
@@ -35,6 +42,10 @@ VAL_THRESHOLDS = (5, 10, 15, 20)
 TRAIN_THRESHOLDS = tuple(n for n in range(1, 21) if n not in VAL_THRESHOLDS)
 VAL_AXES = ("unseen-motif", "unseen-threshold", "unseen-color-pair", "larger-image", "count-14", "kernel-4")
 OOD_AXES = ("xor", "dark-motif", "held-out-motif", "kernel-5", "count-16", "paraphrase")
+FRESH_AXES = ("nor", "xnor", "kernel-7", "count-20", "fresh-wording")
+FRESH_OPS = ("nor", "xnor")
+PARAPHRASE_TEMPLATE = 3
+FRESH_TEMPLATE = 4
 _MOTIF_POOL = build_motif_pool()
 _NAMED = frozenset(NAMED_MOTIFS.values())
 
@@ -129,6 +140,17 @@ def _ood_task(rng: np.random.Generator, axis: str) -> tuple[str, dict, Arch]:
     return _train_task(rng)
 
 
+def _fresh_task(rng: np.random.Generator, axis: str) -> tuple[str, dict, Arch]:
+    if axis in FRESH_OPS:
+        a, b = _two_primitives(rng, TRAIN_BUCKETS, TRAIN_BUCKETS)
+        return "compose", {"op": axis, "a": a, "b": b}, _arch("compose")
+    if axis == "kernel-7":
+        return "line", _line(rng, length=int(rng.integers(6, 8))), _arch("line", size=20, kernel=7)
+    if axis == "count-20":
+        return "count", {"n": int(rng.integers(41, 81))}, _arch("count", size=20)
+    return _train_task(rng)
+
+
 def _draw_task(rng: np.random.Generator, split: str) -> TaskSpec:
     template, axis = int(rng.integers(0, 3)), "in-distribution"
     if split in ("train", "test-id"):
@@ -139,7 +161,11 @@ def _draw_task(rng: np.random.Generator, split: str) -> TaskSpec:
     elif split == "test-ood":
         axis = _pick(rng, OOD_AXES)
         family, params, arch = _ood_task(rng, axis)
-        template = 3 if axis == "paraphrase" else template
+        template = PARAPHRASE_TEMPLATE if axis == "paraphrase" else template
+    elif split == "fresh-ood":
+        axis = _pick(rng, FRESH_AXES)
+        family, params, arch = _fresh_task(rng, axis)
+        template = FRESH_TEMPLATE if axis == "fresh-wording" else template
     else:
         raise ValueError(f"unknown split {split!r}; expected one of {sorted(SPLITS)}")
     return TaskSpec(
@@ -217,19 +243,23 @@ def find_leaks(records_by_split: dict[str, list[dict]]) -> list[str]:
             other = owners.setdefault(record["prompt"], record["id"])
             if other != record["id"]:
                 leaks.append(f"{record['id']} repeats the prompt of {other}")
-    for split in ("val", "test-ood"):
+    for split in ("val", "test-ood", "fresh-ood"):
         for record, spec in zip(records_by_split.get(split, []), specs.get(split, []), strict=True):
             if spec.axis in ("unseen-motif", "held-out-motif") and _motifs_of(spec) <= train_motifs:
                 leaks.append(f"{record['id']} ({spec.axis}) uses only motifs seen in train")
-            if spec.axis != "paraphrase" and spec.key in train_keys:
+            if spec.axis not in ("paraphrase", "fresh-wording") and spec.key in train_keys:
                 leaks.append(f"{record['id']} ({spec.axis}) has the same task as a train record")
     for record, spec in zip(records_by_split.get("test-id", []), specs.get("test-id", []), strict=True):
         if (spec.key, spec.visible_seed) in train_seeded:
             leaks.append(f"{record['id']} repeats a train task with the same examples")
     for split in ("train", "val", "test-id"):
         for record, spec in zip(records_by_split.get(split, []), specs.get(split, []), strict=True):
-            if spec.template == 3:
+            if spec.template == PARAPHRASE_TEMPLATE:
                 leaks.append(f"{record['id']} uses the wording held out for test-ood")
+    for split in ("train", "val", "test-id", "test-ood"):
+        for record, spec in zip(records_by_split.get(split, []), specs.get(split, []), strict=True):
+            if spec.template == FRESH_TEMPLATE or spec.params.get("op") in FRESH_OPS:
+                leaks.append(f"{record['id']} uses a wording or rule held out for fresh-ood")
     return leaks
 
 
