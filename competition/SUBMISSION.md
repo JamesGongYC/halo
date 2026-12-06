@@ -54,6 +54,15 @@ vLLM 0.32.0.
 | test-ood reward, the previous soup (v4 rows, the candidate before this one) | 0.002 | 0.769 |
 | GSM8K-200 accuracy, forgetting check (the soup) | 0.955 | 0.878 |
 | MMLU-200 accuracy, forgetting check (the soup) | 0.778 | 0.732 |
+| fresh-ood reward (300 tasks built after the choice, scored once), the soup | 0.001 | 0.892 |
+| fresh-ood, verified best-of-3, the soup | 0.003 | 0.900 |
+| fresh-ood nor, the soup | 0.0 | 0.985 |
+| fresh-ood xnor, the soup | 0.0 | 0.547 |
+| fresh-ood kernel-7, the soup | 0.0 | 0.937 |
+| fresh-ood count-20, the soup | 0.006 | 0.975 |
+| fresh-ood fifth wording, the soup | 0.0 | 1.0 |
+| fresh-ood reward, the previous soup (v4 rows) | 0.001 | 0.726 |
+| fresh-ood reward, v3 (frozen before test-ood shaped anything), mean of seeds 42, 1 and 2 | 0.001 | 0.629 |
 
 This soup replaced the previous one, the same recipe on v4 rows, by a rule fixed in issue #75 before its eval: the
 seeds' val mean above 0.960, then the soup's val above the previous soup's 0.974. It scored 0.976, a margin of 2 of
@@ -65,9 +74,21 @@ The derivation method is held-out-informed. v4's rows were designed after seeing
 the truth tables and swapped rows after seeing how v4 failed xor. v3, frozen before any of that, scores test-ood
 0.655 over 3 seeds, 0.692, 0.647 and 0.627, and test-id 0.993.
 
-`competition/artifacts/qwen/` holds the runs behind the table. `reports/` has the eval report of each row and the
-forgetting reports of the base, both soups and v4 seed 1. `logs/` has the training and eval logs, with local paths
-redacted, and `answers/` the answer files of both soups and their seeds, so the scores can be checked without a GPU.
+fresh-ood checks the redesigns on tasks nobody tuned against: 300 tasks whose rules (nor, xnor), kernel size (7),
+count range (20) and wording appear in no other split. It was built after the choice, each model was scored on it
+once, and it chose nothing. The gains hold there: v3 0.629 over its 3 seeds, the v4 soup 0.726, ours 0.892.
+
+After this soup was submitted, six more candidates were each tried under a rule fixed before its eval. None met its
+rule, so they appear only as points marked not submitted. The strongest reads each motif row by row through the
+legend. Its soup scores 0.940 on test-ood and 0.741 on dark motifs, but its val is 0.921, and its rule needed above
+0.976 (Limits says why). Three follow-ups to that recipe each stopped after seed 1, at test-ood 0.925, 0.908 and
+0.919. Blending the soup toward the base model scores 0.837 at 3 to 1 and 0.081 at 1 to 1. One soup of all nine v4
+and v5 seeds breaks compose and scores 0.678.
+
+`competition/artifacts/qwen/` holds the runs behind every point. `reports/` has each eval report, the forgetting
+reports and each soup's provenance. `logs/` has the training, soup and eval logs, with local paths redacted.
+`answers/` has the val and test answer files of every model in the points, so the scores can be checked without a GPU.
+The fresh-ood answer files stay unopened until after the cutoff, as the fresh-ood rule says, and go to the HF dataset.
 
 ## How to reproduce
 
@@ -78,6 +99,8 @@ checkpoint to score ours:
 ```bash
 python -m scripts.environments.weight_programming.evaluate --model Qwen/Qwen3-4B-Instruct-2507 --splits /tmp/wp-splits --out /tmp/wp-eval
 ```
+
+`--split fresh-ood` scores the fresh-ood split the same way.
 
 One GPU; we measured on an H100. `run.command`, the same eval with `--limit 50 --n 1` on our checkpoint, takes about
 4 minutes there with the download. It is added once the Hugging Face repos exist. Training: `derivations.py --per-family 2400 --limit 12000 --seed 0 --compose-steps truth-table
@@ -104,12 +127,16 @@ Halo at `base_commit` and the Qwen3-4B-Instruct-2507 weights. GSM8K and MMLU are
 
 Dark motifs, drawn with inverted polarity, stay unsolved: 0.093 for the soup and 0.043 over its 3 seeds, down from
 0.147 for the previous soup. This soup reads the legend right in 19% of its dark-motif answers, its weights follow
-that reading in 24 of those 56, and 45% of its answers put the positive weights on the wrong polarity. On xor the
-seeds alone score 0.659 to 0.838. General ability drops 4 to 8 points: GSM8K-200 from 0.955 to 0.878, MMLU-200 from
-0.778 to 0.732. Mixing the base's own chat answers back into training recovers most of that, but test-ood falls from
-0.743 to 0.685 for v4 seed 1. Training on all 20k train tasks in place
-of 12k lowered val and test-ood. The soup is one model with no seed spread of its own. Only one base model was
-trained.
+that reading in 24 of those 56, and 45% of its answers put the positive weights on the wrong polarity. The
+row-by-row recipe fixes most of that but scores unseen-color-pair 0.608 on val. On the colour pair held out of
+training it puts weights on the one colour the task doesn't count, since every training pair includes red. On
+fresh-ood, xnor is the weakest kind, 0.547. On xor the seeds alone score 0.659 to 0.838.
+
+General ability drops 4 to 8 points: GSM8K-200 from 0.955 to 0.878, MMLU-200 from 0.778 to 0.732. Mixing the base's
+own chat answers back into training recovers most of that, but test-ood falls from 0.743 to 0.685 for v4 seed 1.
+Blending the weights toward the base doesn't: at 3 to 1, GSM8K-200 rises to 0.890 and MMLU-200 falls to 0.730.
+Training on all 20k train tasks in place of 12k lowered val and test-ood. The soup is one model with no seed spread
+of its own. Only one base model was trained.
 
 ## Acknowledgment
 

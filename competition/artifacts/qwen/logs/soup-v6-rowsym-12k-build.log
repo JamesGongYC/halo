@@ -1,0 +1,10 @@
+✓ Initialized. View run at 
+https://modal.com/apps/jackshi/main/ap-16FRQxeQq7YzbocEgUIbha
+✓ Created objects.
+├── ✓ Uploaded PythonPackage:scripts
+└── ✓ Created Function soup.
+wrote the soup to /mnt/halo/runs/wp-soup-v6-rowsym-12k/merged: 398 tensors averaged, 0 copied
+Stopping app - local entrypoint completed.
+Runner terminated.
+✓ App completed. View run at 
+https://modal.com/apps/jackshi/main/ap-16FRQxeQq7YzbocEgUIbha
