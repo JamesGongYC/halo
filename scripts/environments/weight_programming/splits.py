@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -24,8 +25,10 @@ from scripts.environments.weight_programming.tasks import (
 )
 from scripts.environments.weight_programming.tiny_cnn import Arch
 
-# fresh-ood and fresh-arch are drawn last, so they never change the others; each is scored once per submitted
-# model, after selection. fresh-arch keeps the tasks of training and changes only the network a model must write.
+# fresh-ood and fresh-arch are drawn after the first four, so they never change them; each is scored once per
+# submitted model, after selection. fresh-arch keeps the tasks of training and changes only the network a model must
+# write. The network-change splits of #108 come last: train-arch adds training tasks in changed networks, val-arch
+# selects on other changes, and fresh-arch-2 tests changes no other split has. Each change belongs to one split.
 SPLITS = {
     "train": (1000, 20000),
     "val": (2000, 300),
@@ -33,6 +36,9 @@ SPLITS = {
     "test-ood": (4000, 600),
     "fresh-ood": (5000, 300),
     "fresh-arch": (6000, 240),
+    "val-arch": (7000, 300),
+    "fresh-arch-2": (9000, 240),
+    "train-arch": (8000, 6000),
 }
 MANIFEST_PATH = Path(__file__).with_name("splits_manifest.json")
 TRAIN_BUCKETS = frozenset(range(7))
@@ -47,6 +53,29 @@ OOD_AXES = ("xor", "dark-motif", "held-out-motif", "kernel-5", "count-16", "para
 FRESH_AXES = ("nor", "xnor", "kernel-7", "count-20", "fresh-wording")
 FRESH_OPS = ("nor", "xnor")
 FRESH_ARCH_AXES = ("motif-avg-pool", "line-wide", "count-3-class")
+# Per network-change split, per axis: the family and how its network differs from the standard one (``_arch``).
+ARCH_VARIANTS = {
+    "train-arch": {
+        "line-avg-pool": ("line", {"pool": "avg"}),
+        "motif-wide": ("motif", {"channels": 2, "hidden": 2}),
+        "count-hidden": ("count", {"hidden": 2}),
+        "color-3-class": ("color3", {"classes": 3}),
+        "compose-spare-hidden": ("compose", {"hidden": 3}),
+    },
+    "val-arch": {
+        "dark-motif-wide": ("dark_motif", {"channels": 2, "hidden": 2}),
+        "color-hidden": ("color", {"hidden": 2}),
+        "line-three-channel": ("line", {"channels": 3}),
+    },
+    "fresh-arch-2": {
+        "count-4-class": ("count4", {"classes": 4}),
+        "motif-wider": ("motif", {"channels": 3, "hidden": 4}),
+        "dark-motif-avg-pool": ("dark_motif", {"pool": "avg"}),
+    },
+}
+# The standard network a new family's changes start from.
+_BASE_FAMILY = {"color3": "color", "count3": "count", "count4": "count"}
+BASE_SPLITS = ("train", "val", "test-id", "test-ood", "fresh-ood")
 PARAPHRASE_TEMPLATE = 3
 FRESH_TEMPLATE = 4
 _MOTIF_POOL = build_motif_pool()
@@ -170,13 +199,60 @@ def _fresh_arch_task(rng: np.random.Generator, axis: str) -> tuple[str, dict, Ar
     return "count3", params, Arch(in_channels=1, size=12, kernel=3, channels=1, pool="avg", hidden=0, classes=3)
 
 
-def _is_fresh_arch(spec: TaskSpec) -> bool:
-    arch = spec.arch
-    return (
-        arch.classes != 2
-        or (spec.family == "motif" and arch.pool == "avg")
-        or (spec.family == "line" and (arch.channels, arch.hidden) != (1, 0))
-    )
+def _variant_arch(family: str, change: dict) -> Arch:
+    return replace(_arch(_BASE_FAMILY.get(family, family)), **change)
+
+
+def _arch_variant_task(rng: np.random.Generator, split: str, axis: str) -> tuple[str, dict, Arch]:
+    """A task of the training kinds in the changed network that ``axis`` of ``split`` names."""
+    family, change = ARCH_VARIANTS[split][axis]
+    if family == "line":
+        params = _line(rng)
+    elif family in ("motif", "dark_motif"):
+        params = _motif(rng, TRAIN_BUCKETS)
+    elif family == "count":
+        params = {"n": int(_pick(rng, TRAIN_THRESHOLDS))}
+    elif family in ("color", "color3"):
+        a, b = _pick(rng, TRAIN_COLOR_PAIRS)
+        params = {"a": a, "b": b}
+    elif family == "compose":
+        a, b = _two_primitives(rng, TRAIN_BUCKETS, TRAIN_BUCKETS)
+        params = {"op": _pick(rng, ("and", "or", "and_not")), "a": a, "b": b}
+    else:
+        n1 = int(rng.integers(2, 10))
+        n2 = n1 + int(rng.integers(3, 7))
+        params = {"n1": n1, "n2": n2, "n3": n2 + int(rng.integers(3, 7))}
+    return family, params, _variant_arch(family, change)
+
+
+def _signature(family: str, arch: Arch) -> tuple:
+    return (family, arch.pool, arch.channels, arch.hidden, arch.classes)
+
+
+_FRESH_ARCH_SIGNATURES = {
+    ("motif", "avg", 1, 0, 2),
+    ("line", "max", 2, 2, 2),
+    ("count3", "avg", 1, 0, 3),
+}
+_SPLIT_OF_SIGNATURE = {
+    **dict.fromkeys(_FRESH_ARCH_SIGNATURES, "fresh-arch"),
+    **{
+        _signature(family, _variant_arch(family, change)): split
+        for split, axes in ARCH_VARIANTS.items()
+        for family, change in axes.values()
+    },
+}
+
+
+def network_split(spec: TaskSpec) -> str | None:
+    """The network-change split that owns ``spec``'s network, ``"standard"`` for its family's usual network, or
+    ``None`` for a network no split owns."""
+    signature = _signature(spec.family, spec.arch)
+    if signature in _SPLIT_OF_SIGNATURE:
+        return _SPLIT_OF_SIGNATURE[signature]
+    if spec.family in _BASE_FAMILY:
+        return None
+    return "standard" if signature == _signature(spec.family, _arch(spec.family)) else None
 
 
 def _draw_task(rng: np.random.Generator, split: str) -> TaskSpec:
@@ -197,6 +273,9 @@ def _draw_task(rng: np.random.Generator, split: str) -> TaskSpec:
     elif split == "fresh-arch":
         axis = _pick(rng, FRESH_ARCH_AXES)
         family, params, arch = _fresh_arch_task(rng, axis)
+    elif split in ARCH_VARIANTS:
+        axis = _pick(rng, tuple(ARCH_VARIANTS[split]))
+        family, params, arch = _arch_variant_task(rng, split, axis)
     else:
         raise ValueError(f"unknown split {split!r}; expected one of {sorted(SPLITS)}")
     return TaskSpec(
@@ -274,7 +353,7 @@ def find_leaks(records_by_split: dict[str, list[dict]]) -> list[str]:
             other = owners.setdefault(record["prompt"], record["id"])
             if other != record["id"]:
                 leaks.append(f"{record['id']} repeats the prompt of {other}")
-    for split in ("val", "test-ood", "fresh-ood", "fresh-arch"):
+    for split in ("val", "test-ood", "fresh-ood", "fresh-arch", "val-arch", "fresh-arch-2"):
         for record, spec in zip(records_by_split.get(split, []), specs.get(split, []), strict=True):
             if spec.axis in ("unseen-motif", "held-out-motif") and _motifs_of(spec) <= train_motifs:
                 leaks.append(f"{record['id']} ({spec.axis}) uses only motifs seen in train")
@@ -291,10 +370,12 @@ def find_leaks(records_by_split: dict[str, list[dict]]) -> list[str]:
         for record, spec in zip(records_by_split.get(split, []), specs.get(split, []), strict=True):
             if spec.template == FRESH_TEMPLATE or spec.params.get("op") in FRESH_OPS:
                 leaks.append(f"{record['id']} uses a wording or rule held out for fresh-ood")
-    for split in ("train", "val", "test-id", "test-ood", "fresh-ood"):
-        for record, spec in zip(records_by_split.get(split, []), specs.get(split, []), strict=True):
-            if _is_fresh_arch(spec):
-                leaks.append(f"{record['id']} uses a network held out for fresh-arch")
+    for split, split_specs in specs.items():
+        allowed = "standard" if split in BASE_SPLITS else split
+        for record, spec in zip(records_by_split[split], split_specs, strict=True):
+            owner = network_split(spec)
+            if owner != allowed:
+                leaks.append(f"{record['id']} uses a network held out for {owner or 'no split'}")
     return leaks
 
 
