@@ -33,6 +33,7 @@ MODES = ("derivation", "json-only")
 COMPOSE_STEPS = ("named", "truth-table")
 FILTER_STEPS = ("cells", "rows")
 LINE_STEPS = ("rule", "rows")
+COLOR_STEPS = ("plain", "unused")
 HELD_OUT_FAMILIES = ("dark_motif",)
 HELD_OUT_OPS = ("xor", "nor", "xnor")
 SYMBOL_FAMILIES = ("line", "motif", "count", "compose")
@@ -273,15 +274,23 @@ def _count(spec: TaskSpec, rng: random.Random) -> list[str]:
     ]
 
 
-def _color(spec: TaskSpec, rng: random.Random) -> list[str]:
+def _color(spec: TaskSpec, rng: random.Random, color_steps: str) -> list[str]:
     a, b = spec.params["a"], spec.params["b"]
     ia, ib = COLORS.index(a), COLORS.index(b)
+    unused = []
+    if color_steps == "unused":
+        c = next(name for name in COLORS if name not in (a, b))
+        ic = COLORS.index(c)
+        unused = [
+            f"The third colour, {c}, is channel {ic}. Neither count reads it, so every weight on channel {ic} is 0."
+        ]
     k, mid = spec.arch.kernel, spec.arch.kernel // 2
     positions = spec.arch.conv_positions
     return [
         "Step 1: read each pixel through the centre tap, in two channels.",
         _positions_line(spec),
         f"Input channels are red 0, green 1, blue 2. Here a = {a} is channel {ia} and b = {b} is channel {ib}.",
+        *unused,
         f"Output channel 0: conv_w[0][{ia}][{mid}][{mid}] = 1 and conv_w[0][{ib}][{mid}][{mid}] = -1. Output channel 1 is the reverse: conv_w[1][{ia}][{mid}][{mid}] = -1 and conv_w[1][{ib}][{mid}][{mid}] = 1. Every other conv weight and both conv biases are 0.",
         f"On a {a} pixel the outputs are (1, -1), so ReLU gives (1, 0). On a {b} pixel they are (-1, 1), so ReLU gives (0, 1). On an empty pixel or the third colour both are 0.",
         f"Each lit pixel is the centre of one window and no other, because the empty border ring is {k - 1} pixels wide. So channel 0 counts {a} pixels and channel 1 counts {b} pixels.",
@@ -558,18 +567,21 @@ def build_derivation(
     compose_steps: str = COMPOSE_STEPS[0],
     filter_steps: str = FILTER_STEPS[0],
     line_steps: str = LINE_STEPS[0],
+    color_steps: str = COLOR_STEPS[0],
     symbols: Symbols | None = None,
 ) -> tuple[str, dict]:
     """The reasoning that derives the weights it returns for ``spec`` whose prompt is drawn with ``symbols``, with
     wording picked from ``row_id``, compose's Step 3 written in ``compose_steps`` style, each motif filter in
-    ``filter_steps`` style and each line filter in ``line_steps`` style; raises on a held-out family or op unless
-    ``allow_held_out``."""
+    ``filter_steps`` style, each line filter in ``line_steps`` style and a colour row in ``color_steps`` style; raises
+    on a held-out family or op unless ``allow_held_out``."""
     if compose_steps not in COMPOSE_STEPS:
         raise ValueError(f"compose_steps {compose_steps!r} is not one of {COMPOSE_STEPS}")
     if filter_steps not in FILTER_STEPS:
         raise ValueError(f"filter_steps {filter_steps!r} is not one of {FILTER_STEPS}")
     if line_steps not in LINE_STEPS:
         raise ValueError(f"line_steps {line_steps!r} is not one of {LINE_STEPS}")
+    if color_steps not in COLOR_STEPS:
+        raise ValueError(f"color_steps {color_steps!r} is not one of {COLOR_STEPS}")
     if not allow_held_out:
         reject_held_out(spec)
     rng = random.Random(row_id)
@@ -577,7 +589,7 @@ def build_derivation(
     if spec.family == "count":
         lines = _count(spec, rng)
     elif spec.family == "color":
-        lines = _color(spec, rng)
+        lines = _color(spec, rng, color_steps)
     elif spec.family == "compose":
         lines = _compose(spec, rng, weights, compose_steps, filter_steps, line_steps, symbols)
     else:
@@ -593,6 +605,7 @@ def build_row(
     compose_steps: str = COMPOSE_STEPS[0],
     filter_steps: str = FILTER_STEPS[0],
     line_steps: str = LINE_STEPS[0],
+    color_steps: str = COLOR_STEPS[0],
     symbols: Symbols | None = None,
 ) -> dict:
     """One SFT row for a split record, its prompt re-rendered with ``symbols`` when given; raises if the assistant
@@ -611,6 +624,7 @@ def build_row(
             compose_steps=compose_steps,
             filter_steps=filter_steps,
             line_steps=line_steps,
+            color_steps=color_steps,
             symbols=symbols,
         )
         verify_kernel_blocks(record["id"], derivation, weights)
@@ -698,6 +712,12 @@ def main() -> None:
         choices=LINE_STEPS,
         help="how a line filter is written: one rule sentence, or the run's length and the window apart, then each kernel row",
     )
+    parser.add_argument(
+        "--color-steps",
+        default=COLOR_STEPS[0],
+        choices=COLOR_STEPS,
+        help="how a colour row is written: as is, or with a line naming the unused third channel",
+    )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--per-family", type=int, default=None)
     parser.add_argument("--seed", type=int, default=0)
@@ -729,6 +749,7 @@ def main() -> None:
             compose_steps=args.compose_steps,
             filter_steps=args.filter_steps,
             line_steps=args.line_steps,
+            color_steps=args.color_steps,
             symbols=symbols,
         )
         for record, symbols in zip(records, picks, strict=True)

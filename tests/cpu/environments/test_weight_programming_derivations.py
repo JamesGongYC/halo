@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from scripts.environments.weight_programming.derivations import (
+    COLOR_STEPS,
     COMPOSE_STEPS,
     FILTER_STEPS,
     HELD_OUT_OPS,
@@ -502,6 +503,32 @@ def test_an_unknown_filter_steps_is_refused(by_family):
     record = by_family["motif"]
     with pytest.raises(ValueError, match="filter_steps"):
         build_row(record, "derivation", filter_steps="columns")
+
+
+def _color_record(a: str, b: str) -> dict:
+    record = next(r for r in build_split("train", count=60) if r["family"] == "color")
+    spec = TaskSpec.from_json(record["task"])
+    return {**record, "task": replace(spec, params={**spec.params, "a": a, "b": b}).to_json()}
+
+
+@pytest.mark.parametrize(("a", "b", "third", "channel"), [("red", "green", "blue", 2), ("blue", "red", "green", 1)])
+def test_the_unused_colour_step_names_the_third_channel(a, b, third, channel):
+    record = _color_record(a, b)
+    line = f"The third colour, {third}, is channel {channel}. Neither count reads it, so every weight on channel {channel} is 0."
+    spec = TaskSpec.from_json(record["task"])
+    assert (spec.params["a"], spec.params["b"]) == (a, b)
+    unused = build_row(record, "derivation", color_steps="unused")["messages"][2]["content"]
+    plain = build_row(record, "derivation")["messages"][2]["content"]
+    assert unused.count(line) == 1
+    assert unused.replace(line + "\n", "") == plain
+    assert unused.index("Input channels are") < unused.index(line) < unused.index("Output channel 0:")
+    assert "The third colour" not in plain
+
+
+def test_an_unknown_color_steps_is_refused(by_family):
+    assert COLOR_STEPS[0] == "plain"
+    with pytest.raises(ValueError, match="color_steps"):
+        build_row(by_family["color"], "derivation", color_steps="all")
 
 
 ORIENTATIONS = ("vertical", "horizontal", "diagonal", "antidiagonal")
