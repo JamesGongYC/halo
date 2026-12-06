@@ -1,0 +1,27 @@
+{
+  "model": "/mnt/halo/runs/gptoss-rft-soup/merged",
+  "benchmarks": {
+    "gsm8k": {
+      "questions": 200,
+      "samples": 3,
+      "accuracy": 0.9733,
+      "accuracy_per_sample": [
+        0.98,
+        0.97,
+        0.97
+      ],
+      "no_final_answer_rate": 0.0
+    },
+    "mmlu": {
+      "questions": 200,
+      "samples": 3,
+      "accuracy": 0.8467,
+      "accuracy_per_sample": [
+        0.86,
+        0.82,
+        0.86
+      ],
+      "no_final_answer_rate": 0.0133
+    }
+  }
+}

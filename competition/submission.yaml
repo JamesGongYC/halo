@@ -39,10 +39,12 @@ description: >-
   character grids, and writes the literal weights of a tiny CNN that solves it. The network is scored on hidden
   images. We post-train gpt-oss-20b with Halo LoRA SFT on its own correct answers (rejection sampling): the base
   model answers 3,000 train tasks 3 times with its full reasoning, every answer whose network scores reward 1.0 is
-  kept with its harmony analysis channel, and the model trains on both channels with its attention sinks live. On
-  task kinds held out of training the base model, reasoning at the same 16k-token budget, scores 0.552 and the
-  trained model 0.606 (mean of 3 training seeds), with every held-out axis up. The task kit, the row builder
-  (rejection_rows.py), the eval and the Modal launchers are in scripts/environments/weight_programming/.
+  kept with its harmony analysis channel, and the model trains on both channels with its attention sinks live. The
+  submitted checkpoint is the weight average of 3 training seeds, picked on val. On task kinds held out of training
+  the base model, reasoning at the same 16k-token budget, scores 0.552 and the checkpoint 0.593 (the seeds alone
+  average 0.606), with every held-out axis up. On a second held-out split built after training, which nobody tuned
+  against, it goes from 0.555 to 0.589. GSM8K and MMLU don't measurably change. The task kit, the row builder
+  (rejection_rows.py), the soup, the eval and the Modal launchers are in scripts/environments/weight_programming/.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -79,28 +81,38 @@ result:
   metric: "test-ood reward of the written CNN on hidden images, on task kinds held out of training"  # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "max(0, (accuracy - chance) / (1 - chance)), 0 to 1"
   baseline: 0.552   # headline number WITHOUT your change (base commit, or the base model)
-  value: 0.606      # the same WITH it
+  value: 0.593      # the same WITH it
   repeats: 3        # how many times you measured each side. At least 3.
   seed: 1
-  conditions: "value is the mean over 3 training seeds (42, 1, 2: 0.624, 0.595, 0.600); the checkpoint is seed 1, picked on val (0.724 against 0.722 and 0.712). baseline is openai/gpt-oss-20b with its own harmony template and reasoning, under the same settings. Each eval: the 600 test-ood tasks splits.py builds, checked against splits_manifest.json; 3 samples per task, temperature 0.7, top-p 0.95, at most 16,384 new tokens, max model length 20,480, sampling seed 0; vLLM 0.32.0 in public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0 on 1x H100"    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "value is the submitted checkpoint: the uniform weight average (soup.py, 411 tensors) of training seeds 42, 1 and 2, which score 0.624, 0.595 and 0.600 alone. It was picked on val, 0.7256, against the seeds' 0.7218, 0.7241 and 0.7117, and round 2's soup at 0.7252, under a rule fixed before these numbers: a round's soup is its candidate if it beats the round's seed mean (round 2: 0.6976, 0.7446, 0.7233, mean 0.7218), and the higher-val candidate is submitted. Round 2's seed 1 has the highest val of any single model and scores 0.608 on test-ood. The margin over round 2's soup is 0.0004, and round 2's soup scores higher on test-ood (0.616). Round 2 was designed after round 1's test-ood was seen, so its points are held-out-informed; round 1 and fresh-ood are not. baseline is openai/gpt-oss-20b with its own harmony template and reasoning, under the same settings. Each eval: the 600 test-ood tasks splits.py builds, checked against splits_manifest.json; 3 samples per task, temperature 0.7, top-p 0.95, at most 16,384 new tokens, max model length 20,480, sampling seed 0; vLLM 0.32.0 in public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0 on 1x H100"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:           # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
-    - {label: "test-id reward, 3-seed mean", baseline: 0.586, value: 0.634}
-    - {label: "test-ood reward, 3-seed mean", baseline: 0.552, value: 0.606}
-    - {label: "test-ood reward, the submitted checkpoint (seed 1)", baseline: 0.552, value: 0.595}
-    - {label: "test-id, verified best-of-3 (pick by the visible examples), 3-seed mean", baseline: 0.851, value: 0.849}
-    - {label: "test-ood, verified best-of-3 (pick by the visible examples), 3-seed mean", baseline: 0.761, value: 0.801}
-    - {label: "test-ood count-16, 3-seed mean", baseline: 0.701, value: 0.717}
-    - {label: "test-ood dark motif, 3-seed mean", baseline: 0.561, value: 0.654}
-    - {label: "test-ood held-out motif, 3-seed mean", baseline: 0.503, value: 0.580}
-    - {label: "test-ood kernel-5, 3-seed mean", baseline: 0.728, value: 0.750}
-    - {label: "test-ood paraphrase, 3-seed mean", baseline: 0.541, value: 0.621}
-    - {label: "test-ood xor, 3-seed mean", baseline: 0.345, value: 0.380}
-    - {label: "test-ood compose family, 3-seed mean", baseline: 0.378, value: 0.415}
-    - {label: "test-ood answers cut at the 16,384-token limit (of 1,800), 3-seed mean", baseline: 123, value: 176}
+    - {label: "test-ood reward, the submitted checkpoint (round 1 soup)", baseline: 0.552, value: 0.593}
+    - {label: "test-id reward, the submitted checkpoint", baseline: 0.586, value: 0.635}
+    - {label: "test-ood reward, round 1 seeds 42, 1, 2, mean", baseline: 0.552, value: 0.606}
+    - {label: "test-id reward, round 1 seeds, mean", baseline: 0.586, value: 0.634}
+    - {label: "test-ood reward, round 2 seeds, mean (held-out-informed)", baseline: 0.552, value: 0.614}
+    - {label: "test-id reward, round 2 seeds, mean (held-out-informed)", baseline: 0.586, value: 0.646}
+    - {label: "test-ood reward, round 2 soup (held-out-informed)", baseline: 0.552, value: 0.616}
+    - {label: "test-id reward, round 2 soup (held-out-informed)", baseline: 0.586, value: 0.656}
+    - {label: "test-id, verified best-of-3 (pick by the visible examples), the submitted checkpoint", baseline: 0.851, value: 0.838}
+    - {label: "test-ood, verified best-of-3 (pick by the visible examples), the submitted checkpoint", baseline: 0.761, value: 0.791}
+    - {label: "test-ood count-16, the submitted checkpoint", baseline: 0.701, value: 0.706}
+    - {label: "test-ood dark motif, the submitted checkpoint", baseline: 0.561, value: 0.620}
+    - {label: "test-ood held-out motif, the submitted checkpoint", baseline: 0.503, value: 0.550}
+    - {label: "test-ood kernel-5, the submitted checkpoint", baseline: 0.728, value: 0.746}
+    - {label: "test-ood paraphrase, the submitted checkpoint", baseline: 0.541, value: 0.642}
+    - {label: "test-ood xor, the submitted checkpoint", baseline: 0.345, value: 0.361}
+    - {label: "test-ood compose family, the submitted checkpoint", baseline: 0.378, value: 0.405}
+    - {label: "test-ood answers cut at the 16,384-token limit (of 1,800), the submitted checkpoint", baseline: 123, value: 177}
+    - {label: "fresh-ood reward (300 tasks built after training, scored once), the submitted checkpoint", baseline: 0.555, value: 0.589}
+    - {label: "fresh-ood reward, round 2 soup (held-out-informed)", baseline: 0.555, value: 0.609}
+    - {label: "fresh-ood, verified best-of-3, the submitted checkpoint", baseline: 0.761, value: 0.791}
+    - {label: "GSM8K-200 accuracy, the submitted checkpoint", baseline: 0.967, value: 0.973}
+    - {label: "MMLU-200 accuracy, the submitted checkpoint", baseline: 0.857, value: 0.847}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -126,7 +138,7 @@ finetune:
   checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/gptoss/weight-programming-gptoss-20b-lora-rft.yaml"  # path of the Halo config you trained with
-  command: "python scripts/training/sft.py examples/sft/gptoss/weight-programming-gptoss-20b-lora-rft.yaml --output_dir=/mnt/halo/runs/gptoss-rft-s1/checkpoint --report_to=none --seed=1"  # the training command you ran. Its seed goes in result.seed.
+  command: "python scripts/training/sft.py examples/sft/gptoss/weight-programming-gptoss-20b-lora-rft.yaml --output_dir=/mnt/halo/runs/gptoss-rft-s1/checkpoint --report_to=none --seed=1"  # the training command you ran. Its seed goes in result.seed. The same command ran with seeds 42 and 2, then soup.py averaged the three (notes).
   dataset: ""           # where your FULL training dataset is, on HuggingFace
   dataset_code: "scripts/environments/weight_programming/rejection_rows.py"  # path of the code that generated it
   generated_with: ["modal: openai/gpt-oss-20b"]  # models that generated the data, each as "<service>: <model>"
@@ -188,17 +200,26 @@ notes: >-          # free form: anything else the judges should know
   sinks (reset_sinks false), so training matches how the model is served. The rows: evaluate --split train --limit
   3000 --n 3 --keep-special-tokens --max-tokens 16384 --max-model-len 20480 on the base model, then rejection_rows.py
   with its defaults: 3,888 rows from 2,360 of the 3,000 tasks. Without its reasoning (analysis channel left empty)
-  the base model scores 0.020 on test-ood, so the baseline above is the stronger one. competition/artifacts/gpt-oss
-  holds, under reports/, each run's evaluate report (the base with and without reasoning, RFT seeds 42, 1 and 2, and
-  Qwen3-4B trained on the same rows) and the length-limit counts; under logs/, the generation, row-building, training
+  the base model scores 0.020 on test-ood, so the baseline above is the stronger one. The checkpoint is the three seeds'
+  merged weights averaged by scripts/environments/weight_programming/soup.py, run on Modal with modal run -m
+  scripts.environments.weight_programming.modal_soup --models /mnt/halo/runs/gptoss-rft-s42/merged,/mnt/halo/runs/gptoss-rft-s1/merged,/mnt/halo/runs/gptoss-rft-s2/merged
+  --out /mnt/halo/runs/gptoss-rft-soup/merged (logs/rft-soup-merge.log). fresh-ood is a 300-task split (splits.py,
+  pinned in splits_manifest.json) with rules, a kernel size, a count range and a wording no other split holds. It
+  was pre-registered on the team board, built after both rounds trained, and each model was scored on it once; it
+  chose nothing. competition/artifacts/gpt-oss
+  holds, under reports/, each run's evaluate report (the base with and without reasoning, RFT seeds 42, 1 and 2, the
+  round 1 soup, round 2's seeds and soup, the fresh-ood scores, and Qwen3-4B trained on the same rows), the
+  GSM8K/MMLU forgetting reports and the length-limit counts; under logs/, the generation, row-building, training
   and eval logs with local paths redacted. The answer files are too large for git and go to the HF dataset.
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
-  Xor and the compose family barely move (xor 0.345 to 0.380, compose 0.378 to 0.415 on test-ood): the train
-  rows hold few correct compose answers, because the base model rarely solves them. Answers get longer, and more of
-  them reach the 16,384-token limit (123 to 176 of 1,800 on test-ood), where they score nothing. Verified best-of-3
-  on test-id is flat (0.851 to 0.849): the gain there comes from fewer bad samples, not better best ones. General
-  ability (GSM8K, MMLU) was not measured for this model. The same rows do not transfer: Qwen3-4B trained on them
-  scores 0.279 on test-ood. Only one base model was trained.
+  The submitted soup scores below each of its own seeds on test-ood (0.593 against 0.595 to 0.624) and below round
+  2's soup (0.616), which it beat on val by 0.0004, well inside the noise: the val rule picked it, and on these
+  numbers it is a coin flip. Xor and the compose family barely move (xor 0.345 to 0.361, compose 0.378 to 0.405 on
+  test-ood), and round 2, which added compose answers, didn't move them either: the base model rarely solves compose
+  tasks. Answers get longer, and more reach the 16,384-token limit (123 to 177 of 1,800 on test-ood), where they
+  score nothing. Verified best-of-3 on test-id falls (0.851 to 0.838): the gain comes from fewer bad samples, not
+  better best ones. GSM8K-200 and MMLU-200 move by under 0.011 (200 questions, 3 samples each), within noise. The
+  same rows do not transfer: Qwen3-4B trained on them scores 0.279 on test-ood. Only one base model was trained.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
