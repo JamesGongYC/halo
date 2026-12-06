@@ -1,4 +1,36 @@
 {
+  "fresh-arch": {
+    "axes": {
+      "count-3-class": 74,
+      "line-wide": 75,
+      "motif-avg-pool": 91
+    },
+    "families": {
+      "count3": 74,
+      "line": 75,
+      "motif": 91
+    },
+    "records": 240,
+    "sha256": "14dfeae08e8e9d57eac99d698e6f665a1d02414a97a1fb626ad98dec3a363644"
+  },
+  "fresh-ood": {
+    "axes": {
+      "count-20": 58,
+      "fresh-wording": 55,
+      "kernel-7": 65,
+      "nor": 65,
+      "xnor": 57
+    },
+    "families": {
+      "color": 10,
+      "compose": 141,
+      "count": 63,
+      "line": 72,
+      "motif": 14
+    },
+    "records": 300,
+    "sha256": "089feb528729f4f7cc6d5ea41c4a07a77003c7ccabaecc65c1c69807464a5a9a"
+  },
   "test-id": {
     "axes": {
       "in-distribution": 500
