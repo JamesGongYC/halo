@@ -44,7 +44,9 @@ description: >-
   model averages the weights of three training seeds into one. On task kinds held out of training the base model
   scores 0.002 and ours 0.832, against 0.768 for the three seeds on their own (their mean) and 0.42 for gradient
   descent on 64 labelled images. On fresh-ood, 300 tasks with rules, a kernel size, a count range and a wording no
-  other split holds, built after the choice and scored once, the base scores 0.001 and ours 0.892. The task kit, the
+  other split holds, built after the choice and scored once, the base scores 0.001 and ours 0.892. On fresh-arch, 240 tasks of the
+  training kinds that ask for networks no training row wrote, it scores 0.438 (base 0.000), and 0.013 on a
+  three-class counter. The task kit, the
   data generator, the soup, the eval and the Modal launchers are in scripts/environments/weight_programming/.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
@@ -85,7 +87,7 @@ result:
   value: 0.832       # the same WITH it
   repeats: 3     # how many times you measured each side. At least 3.
   seed: 1
-  conditions: "value is one model, the soup: the elementwise mean of the weights of training seeds 1, 42 and 2 (soup.py), whose own test-ood rewards are 0.760, 0.749 and 0.793, mean 0.768; result.seed is the soup's first model, whose config and tokenizer files soup.py keeps. The rule to submit it, a seed mean above 0.960 on val and then the soup's val above the previous soup's 0.974, was fixed in issue #75 before its eval; it scored val 0.976. repeats counts the 3 samples per task. Each eval: the 600 test-ood tasks splits.py builds, checked against splits_manifest.json; 3 samples per task, temperature 0.7, top-p 0.95, at most 4,096 new tokens, sampling seed 0; vLLM 0.32.0 in public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0 on 1x H100. The fresh-ood points use the 300 tasks splits.py builds as fresh-ood (seed 5000, pinned in splits_manifest.json) with the same settings; it was built after the choice, each model was scored on it once, and it chose nothing. Points marked not submitted are later candidates that missed the rule fixed before their eval; all of them are held-out-informed"    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "value is one model, the soup: the elementwise mean of the weights of training seeds 1, 42 and 2 (soup.py), whose own test-ood rewards are 0.760, 0.749 and 0.793, mean 0.768; result.seed is the soup's first model, whose config and tokenizer files soup.py keeps. The rule to submit it, a seed mean above 0.960 on val and then the soup's val above the previous soup's 0.974, was fixed in issue #75 before its eval; it scored val 0.976. repeats counts the 3 samples per task. Each eval: the 600 test-ood tasks splits.py builds, checked against splits_manifest.json; 3 samples per task, temperature 0.7, top-p 0.95, at most 4,096 new tokens, sampling seed 0; vLLM 0.32.0 in public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0 on 1x H100. The fresh-ood points use the 300 tasks splits.py builds as fresh-ood (seed 5000, pinned in splits_manifest.json) with the same settings; it was built after the choice, each model was scored on it once, and it chose nothing. The fresh-arch points use the 240 tasks splits.py builds as fresh-arch (seed 6000, pinned in splits_manifest.json), with the same settings and the same rule. Points marked not submitted are later candidates that missed the rule fixed before their eval; all of them are held-out-informed"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
@@ -115,6 +117,11 @@ result:
     - {label: "fresh-ood fifth wording, the soup", baseline: 0.0, value: 1.0}
     - {label: "fresh-ood reward, the previous soup (v4 rows)", baseline: 0.001, value: 0.726}
     - {label: "fresh-ood reward, v3 (frozen before test-ood shaped anything), mean of seeds 42, 1 and 2", baseline: 0.001, value: 0.629}
+    - {label: "fresh-arch reward (240 tasks of the training kinds whose network changes, built after the choice, scored once), the soup", baseline: 0.0, value: 0.438}
+    - {label: "fresh-arch, verified best-of-3, the soup", baseline: 0.0, value: 0.590}
+    - {label: "fresh-arch motif-avg-pool (average pooling in place of max), the soup", baseline: 0.0, value: 0.671}
+    - {label: "fresh-arch line-wide (a spare conv channel and hidden unit), the soup", baseline: 0.0, value: 0.576}
+    - {label: "fresh-arch count-3-class (three output logits), the soup", baseline: 0.0, value: 0.013}
     - {label: "test-ood reward, not submitted: soup of a recipe that reads each motif row by row through the legend (val 0.921; its rule needed above 0.976)", baseline: 0.002, value: 0.940}
     - {label: "test-ood dark motif, not submitted: that row-by-row soup", baseline: 0.0, value: 0.741}
     - {label: "test-ood reward, not submitted: mean of that row-by-row soup's 3 seeds", baseline: 0.002, value: 0.858}
@@ -235,9 +242,14 @@ notes: >-          # free form: anything else the judges should know
   row-by-row recipe), v7-rowsym-lines, v8-rowsym-colour, v9-rowsym-roles, wise-v5-soup-a075, wise-v5-soup-a050 and
   soup-nine-v4-v5. competition/artifacts/qwen holds, under reports/, the evaluate report behind every result point,
   the forgetting reports and each soup's provenance. Under logs/ are the training, soup and eval logs with local
-  paths redacted, and under answers/ the val and test answer files of every model in the points. The fresh-ood answer
-  files stay unopened until after the cutoff, as the fresh-ood rule says, and go to the HF dataset.
+  paths redacted, and under answers/ the val and test answer files of every model in the points. The fresh-ood and
+  fresh-arch answer files stay unopened until after the cutoff, as their rules say, and go to the HF dataset.
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
+  It learned the networks it trained on more than the skill of writing weights. fresh-arch keeps the training
+  tasks and changes only the network asked for: average pooling in place of max, a spare conv channel and hidden
+  unit, or three output logits. There the soup scores 0.438 (verified best-of-3 0.590), against 0.892 on
+  fresh-ood. On the three-class pixel counter it scores 0.013: its accuracy, 0.308, sits at the chance of one in
+  three, though only 6 of 222 answers fail to parse. Every training row writes two output logits.
   Polarity-inverted (dark) motifs stay unsolved, 0.093 for the soup and 0.043 over its 3 seeds (0.028 to 0.071),
   down from 0.147 for the previous soup: this soup reads the legend right in 19% of its dark-motif answers, its
   weights follow that reading in 24 of those 56, and 45% of its answers put the positive weights on the wrong
