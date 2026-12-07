@@ -2,96 +2,32 @@
 https://modal.com/apps/jackshi/main/ap-rf1JIEkCQMl0chPMooTfzH
 ✓ Created objects.
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/scripts/environments/weight_pr
-│   ogramming/modal_train.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/jinja-templates
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/examples
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/scripts
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/LICENSE
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/halo
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/APACHE-2.0.txt
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/engine_source_patch.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/patches/patch_vllm
-│   _source.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/plugins/gpt_oss_te
-│   xt_tool_parser.py
 ├── ✓ Created Function sft.
 ├── ✓ Created Function sft_b200.
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/plugins/gpt_oss_re
-│   asoning_parser.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/uv.lock
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/nccl_pin.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/scripts/environments/weight_pr
-│   ogramming/modal_vllm_requirements.txt
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/patches/vllm_layer
-│   wise_reload_patch.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/patches/vllm_weigh
-│   t_transfer_reinit_patch.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/patches/vllm_reaso
-│   ning_forced_end_patch.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/patches/vllm_think
-│   ing_budget_completion_patch.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/patches/vllm_image
-│   _identity_patch.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/patches/sitecustom
-│   ize.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/patches/vllm_topp_
-│   split_guard_patch.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/verify_image.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/patches/verify_top
-│   p_split_guard.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/plugins/verify_gpt
-│   oss_plugins.py
 ├── ✓ Uploaded 
-│   <tmp>/-Users-jackshi-Desktop-halo-halo-private/5a9bc1b0-7b
-│   90-4ca9-a739-9778bf2b11fc/scratchpad/work-tip/docker/vllm/parity
 ├── ✓ Created Function check_server_image.
 └── ✓ Created Function grpo.
 /usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing` is deprecated and will be removed in v6. Use `activation_checkpointing` instead.

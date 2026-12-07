@@ -158,5 +158,23 @@
       "answers": 900,
       "length_limit": 78
     }
+  },
+  "gen-soup": {
+    "val": {
+      "answers": 900,
+      "length_limit": 43
+    },
+    "val-arch": {
+      "answers": 900,
+      "length_limit": 41
+    },
+    "test-id": {
+      "answers": 1500,
+      "length_limit": 129
+    },
+    "test-ood": {
+      "answers": 1800,
+      "length_limit": 198
+    }
   }
 }
