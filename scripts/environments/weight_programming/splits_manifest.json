@@ -13,6 +13,20 @@
     "records": 240,
     "sha256": "14dfeae08e8e9d57eac99d698e6f665a1d02414a97a1fb626ad98dec3a363644"
   },
+  "fresh-arch-2": {
+    "axes": {
+      "count-4-class": 82,
+      "dark-motif-avg-pool": 72,
+      "motif-wider": 86
+    },
+    "families": {
+      "count4": 82,
+      "dark_motif": 72,
+      "motif": 86
+    },
+    "records": 240,
+    "sha256": "3fdbcfe6fa9e8dd1ba19f1eb7a968e29fa05e7a9d63931eedb6e5001d8429cd8"
+  },
   "fresh-ood": {
     "axes": {
       "count-20": 58,
@@ -79,6 +93,24 @@
     "records": 20000,
     "sha256": "94799bb60a08d6c5ab8e215a29cbd8c8d7ed363e9bfe795fa72f477f43b7bab2"
   },
+  "train-arch": {
+    "axes": {
+      "color-3-class": 1037,
+      "compose-spare-hidden": 1544,
+      "count-hidden": 1067,
+      "line-avg-pool": 1049,
+      "motif-wide": 1303
+    },
+    "families": {
+      "color3": 1037,
+      "compose": 1544,
+      "count": 1067,
+      "line": 1049,
+      "motif": 1303
+    },
+    "records": 6000,
+    "sha256": "f22178029d9da93bffbebbf8442a589ad24b6a9a4840ebc12f48cc89c2d84113"
+  },
   "val": {
     "axes": {
       "count-14": 54,
@@ -97,5 +129,19 @@
     },
     "records": 300,
     "sha256": "6e28c3d659dccb26e2d615c185159e8b7b7935779b7c89585395cc71c0029c4d"
+  },
+  "val-arch": {
+    "axes": {
+      "color-hidden": 107,
+      "dark-motif-wide": 111,
+      "line-three-channel": 82
+    },
+    "families": {
+      "color": 107,
+      "dark_motif": 111,
+      "line": 82
+    },
+    "records": 300,
+    "sha256": "234cfdd7029e522742f62bc4aa1a8fa5575d4d2221b4f0b1b89e4775bb5dd586"
   }
 }
