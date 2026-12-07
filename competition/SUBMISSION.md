@@ -109,6 +109,13 @@ scores 0.767 on test-ood, 0.663 on `fresh-arch` and 0.122 on `fresh-arch-2`. The
 published every set's changes. It derives `val-arch`, `fresh-arch` and `fresh-arch-2` correctly in memory, but it writes
 no training rows for them, so the rows teach only `train-arch`'s changes.
 
+Issue #118 meant to train on the soup's own correct `train-arch` answers. A file-name mistake made its three seeds
+train on #108's rows again, so they are a second run of #108's recipe, labelled `v10-arch-15k-rerun` in the artifacts.
+With the same rows, seed 1 and code, the second run scores val 0.967 and `val-arch` 0.301, against the first run's
+0.938 and 0.187. FlashAttention-3's backward pass is not deterministic, so a fixed seed does not fix a run. The soup
+of seeds 1, 42 and 2 scores val 0.971, `val-arch` 0.304, test-id 0.982 and test-ood 0.832. It would pass #108's
+candidate rule, but it was built only because seed 1 ran twice, so it is a point and the v5 soup stays.
+
 `competition/artifacts/qwen/` holds the runs behind every point. `reports/` has each eval report, the forgetting reports
 and each soup's provenance. `logs/` has the training, soup and eval logs, with local paths redacted. `answers/` has the
 val and test answer files of every model in the points, so the scores can be checked without a GPU. The answer files of
@@ -158,9 +165,10 @@ of 222 answers fail to parse. Every training row writes two output logits.
 `fresh-arch-2`, three more network changes no split trains (four output logits, a wider motif network, average pooling
 on dark motifs), puts the soup at 0.076. Training on `train-arch`'s changes (#108's seed 1, not submitted) raises
 `fresh-arch` to 0.663, on the two changes closest to its rows, and `fresh-arch-2` to 0.122, while counts with more than
-two output logits stay near 0. It loses on `val-arch`, and it costs kernels larger than 3x3, which no training row uses.
-Kernel-5 on test-ood falls from 0.917 to 0.594, and on val's 4x4 lines 39 of 147 answers write a 3x4 kernel, which no v5
-seed does. This is one seed, so these are observations.
+two output logits stay near 0. That run also lost on `val-arch` and on kernels larger than 3x3: kernel-5 on test-ood
+fell from 0.917 to 0.594, and 39 of 147 answers on val's 4x4 lines wrote a 3x4 kernel. Both were one run's draw. The
+second run of the same seed writes 2 such kernels, and the recipe's three-seed soup scores 0.915 on kernel-5, level
+with this soup. The rules that stopped earlier recipes after seed 1 each decided on one run with noise this large.
 
 Dark motifs, drawn with inverted polarity, stay unsolved: 0.093 for the soup and 0.043 over its 3 seeds, down from
 0.147 for the previous soup. This soup reads the legend right in 19% of its dark-motif answers, its weights follow
