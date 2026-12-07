@@ -1,0 +1,284 @@
+{
+  "test-id": {
+    "prompts": 500,
+    "samples": 3,
+    "pass_at_1": 0.9979,
+    "pass_at_1_per_sample": [
+      0.9986,
+      0.9986,
+      0.9966
+    ],
+    "parse_failures": 1,
+    "overall": {
+      "n": 1500,
+      "reward": 0.9979,
+      "accuracy": 0.9993,
+      "parse_failures": 1
+    },
+    "by_axis": {
+      "in-distribution": {
+        "n": 1500,
+        "reward": 0.9979,
+        "accuracy": 0.9993,
+        "parse_failures": 1
+      }
+    },
+    "by_family": {
+      "color": {
+        "n": 228,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      },
+      "compose": {
+        "n": 525,
+        "reward": 0.996,
+        "accuracy": 0.998,
+        "parse_failures": 0
+      },
+      "count": {
+        "n": 153,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      },
+      "line": {
+        "n": 204,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      },
+      "motif": {
+        "n": 390,
+        "reward": 0.9974,
+        "accuracy": 1.0,
+        "parse_failures": 1
+      }
+    },
+    "verified_best_of_n": {
+      "overall": {
+        "n": 500,
+        "reward": 0.9986,
+        "accuracy": 0.9993,
+        "parse_failures": 0
+      },
+      "by_axis": {
+        "in-distribution": {
+          "n": 500,
+          "reward": 0.9986,
+          "accuracy": 0.9993,
+          "parse_failures": 0
+        }
+      },
+      "by_family": {
+        "color": {
+          "n": 76,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "compose": {
+          "n": 175,
+          "reward": 0.996,
+          "accuracy": 0.998,
+          "parse_failures": 0
+        },
+        "count": {
+          "n": 51,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "line": {
+          "n": 68,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "motif": {
+          "n": 130,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        }
+      }
+    }
+  },
+  "test-ood": {
+    "prompts": 600,
+    "samples": 3,
+    "pass_at_1": 0.7667,
+    "pass_at_1_per_sample": [
+      0.7746,
+      0.7662,
+      0.7592
+    ],
+    "parse_failures": 101,
+    "overall": {
+      "n": 1800,
+      "reward": 0.7667,
+      "accuracy": 0.9055,
+      "parse_failures": 101
+    },
+    "by_axis": {
+      "count-16": {
+        "n": 282,
+        "reward": 0.9929,
+        "accuracy": 0.9982,
+        "parse_failures": 1
+      },
+      "dark-motif": {
+        "n": 297,
+        "reward": 0.0302,
+        "accuracy": 0.5119,
+        "parse_failures": 0
+      },
+      "held-out-motif": {
+        "n": 291,
+        "reward": 0.9931,
+        "accuracy": 0.9963,
+        "parse_failures": 0
+      },
+      "kernel-5": {
+        "n": 264,
+        "reward": 0.5935,
+        "accuracy": 0.9748,
+        "parse_failures": 99
+      },
+      "paraphrase": {
+        "n": 309,
+        "reward": 0.9334,
+        "accuracy": 0.968,
+        "parse_failures": 1
+      },
+      "xor": {
+        "n": 357,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      }
+    },
+    "by_family": {
+      "color": {
+        "n": 39,
+        "reward": 1.0,
+        "accuracy": 1.0,
+        "parse_failures": 0
+      },
+      "compose": {
+        "n": 456,
+        "reward": 0.9992,
+        "accuracy": 0.9996,
+        "parse_failures": 0
+      },
+      "count": {
+        "n": 321,
+        "reward": 0.9756,
+        "accuracy": 0.9909,
+        "parse_failures": 2
+      },
+      "dark_motif": {
+        "n": 297,
+        "reward": 0.0302,
+        "accuracy": 0.5119,
+        "parse_failures": 0
+      },
+      "line": {
+        "n": 300,
+        "reward": 0.6422,
+        "accuracy": 0.9793,
+        "parse_failures": 99
+      },
+      "motif": {
+        "n": 387,
+        "reward": 0.9576,
+        "accuracy": 0.9785,
+        "parse_failures": 0
+      }
+    },
+    "verified_best_of_n": {
+      "overall": {
+        "n": 600,
+        "reward": 0.7883,
+        "accuracy": 0.9114,
+        "parse_failures": 26
+      },
+      "by_axis": {
+        "count-16": {
+          "n": 94,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "dark-motif": {
+          "n": 99,
+          "reward": 0.0635,
+          "accuracy": 0.5291,
+          "parse_failures": 0
+        },
+        "held-out-motif": {
+          "n": 97,
+          "reward": 0.9897,
+          "accuracy": 0.9945,
+          "parse_failures": 0
+        },
+        "kernel-5": {
+          "n": 88,
+          "reward": 0.6762,
+          "accuracy": 0.9799,
+          "parse_failures": 26
+        },
+        "paraphrase": {
+          "n": 103,
+          "reward": 0.9534,
+          "accuracy": 0.9764,
+          "parse_failures": 0
+        },
+        "xor": {
+          "n": 119,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        }
+      },
+      "by_family": {
+        "color": {
+          "n": 13,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "compose": {
+          "n": 152,
+          "reward": 1.0,
+          "accuracy": 1.0,
+          "parse_failures": 0
+        },
+        "count": {
+          "n": 107,
+          "reward": 0.9889,
+          "accuracy": 0.9944,
+          "parse_failures": 0
+        },
+        "dark_motif": {
+          "n": 99,
+          "reward": 0.0635,
+          "accuracy": 0.5291,
+          "parse_failures": 0
+        },
+        "line": {
+          "n": 100,
+          "reward": 0.7151,
+          "accuracy": 0.9832,
+          "parse_failures": 26
+        },
+        "motif": {
+          "n": 129,
+          "reward": 0.9643,
+          "accuracy": 0.9817,
+          "parse_failures": 0
+        }
+      }
+    }
+  }
+}

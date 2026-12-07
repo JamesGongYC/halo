@@ -68,6 +68,11 @@ vLLM 0.32.0.
 | fresh-arch motif-avg-pool (average pooling in place of max), the soup | 0.0 | 0.671 |
 | fresh-arch line-wide (a spare conv channel and hidden unit), the soup | 0.0 | 0.576 |
 | fresh-arch count-3-class (three output logits), the soup | 0.0 | 0.013 |
+| fresh-arch-2 reward (240 tasks of network changes no other split has, built after the choice, scored once), the soup | - | 0.076 |
+| fresh-arch-2 count-4-class (four output logits), the soup | - | 0.020 |
+| fresh-arch-2 motif-wider (three channels and four hidden units), the soup | - | 0.161 |
+| fresh-arch-2 dark-motif-avg-pool (a dark motif under average pooling), the soup | - | 0.038 |
+| val-arch reward (300 tasks of the network changes #108 selects on), the soup, scored by the team lead in #108 | - | 0.283 |
 
 This soup replaced the previous one, the same recipe on v4 rows, by a rule fixed in issue #75 before its eval: the
 seeds' val mean above 0.960, then the soup's val above the previous soup's 0.974. It scored 0.976, a margin of 2 of
@@ -97,11 +102,17 @@ legend. Its soup scores 0.940 on test-ood and 0.741 on dark motifs, but its val 
 0.919. Blending the soup toward the base model scores 0.837 at 3 to 1 and 0.081 at 1 to 1. One soup of all nine v4
 and v5 seeds breaks compose and scores 0.678.
 
-`competition/artifacts/qwen/` holds the runs behind every point. `reports/` has each eval report, the forgetting
-reports and each soup's provenance. `logs/` has the training, soup and eval logs, with local paths redacted.
-`answers/` has the val and test answer files of every model in the points, so the scores can be checked without a GPU.
-The answer files of both late splits stay unopened until after the cutoff, as their rules say, and go to the HF
-dataset.
+Issue #108 then opened one more round, on networks. It trained on v5's 12,000 rows plus 3,000 derivations on
+`train-arch`, train tasks that each change the network once. Its rule, fixed before training, needed `val-arch` above
+the soup's 0.283 and val at least 0.966. Seed 1 scored 0.187 and 0.938, so no other seed was trained. As points it
+scores 0.767 on test-ood, 0.663 on `fresh-arch` and 0.122 on `fresh-arch-2`. The derivation writer was built after #108
+published every set's changes. It derives `val-arch`, `fresh-arch` and `fresh-arch-2` correctly in memory, but it writes
+no training rows for them, so the rows teach only `train-arch`'s changes.
+
+`competition/artifacts/qwen/` holds the runs behind every point. `reports/` has each eval report, the forgetting reports
+and each soup's provenance. `logs/` has the training, soup and eval logs, with local paths redacted. `answers/` has the
+val and test answer files of every model in the points, so the scores can be checked without a GPU. The answer files of
+the late splits stay unopened until after the cutoff, as their rules say, and go to the HF dataset.
 
 ## How to reproduce
 
@@ -143,6 +154,13 @@ and changes only the network asked for: average pooling in place of max, a spare
 three output logits. There the soup scores 0.438 (verified best-of-3 0.590), against 0.892 on fresh-ood. On the
 three-class pixel counter it scores 0.013: its accuracy, 0.308, sits at the chance of one in three, though only 6
 of 222 answers fail to parse. Every training row writes two output logits.
+
+`fresh-arch-2`, three more network changes no split trains (four output logits, a wider motif network, average pooling
+on dark motifs), puts the soup at 0.076. Training on `train-arch`'s changes (#108's seed 1, not submitted) raises
+`fresh-arch` to 0.663, on the two changes closest to its rows, and `fresh-arch-2` to 0.122, while counts with more than
+two output logits stay near 0. It loses on `val-arch`, and it costs kernels larger than 3x3, which no training row uses.
+Kernel-5 on test-ood falls from 0.917 to 0.594, and on val's 4x4 lines 39 of 147 answers write a 3x4 kernel, which no v5
+seed does. This is one seed, so these are observations.
 
 Dark motifs, drawn with inverted polarity, stay unsolved: 0.093 for the soup and 0.043 over its 3 seeds, down from
 0.147 for the previous soup. This soup reads the legend right in 19% of its dark-motif answers, its weights follow
