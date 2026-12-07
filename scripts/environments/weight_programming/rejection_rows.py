@@ -1,6 +1,6 @@
 """SFT rows from a model's own correct answers to train tasks: per record, up to ``per_task`` samples whose final
 answer scores reward 1.0 (the first ones, or the shortest with ``--shortest``), split into the reasoning and the final
-answer (``content``) by the model's turn format (``--turn-format``: gpt-oss harmony or Inkling).
+answer (``content``) by the model's turn format (``--turn-format``: gpt-oss harmony, Inkling, or plain for Qwen3 Instruct).
 Reads only a training split (train, or train-arch with ``--split train-arch``), so no eval task can reach the rows.
 Run from the repository root on answer files that ``evaluate --split <split> --keep-special-tokens`` wrote:
     python -m scripts.environments.weight_programming.rejection_rows --answers <dir> --splits <dir> --out rows.jsonl"""
@@ -51,17 +51,26 @@ def split_inkling_turn(response: str) -> tuple[str, str] | None:
     return match["analysis"].strip(), match["final"].strip()
 
 
+def split_plain_turn(response: str) -> tuple[str, str] | None:
+    """The ("", answer) of a model with no reasoning channel: the whole stripped ``response``, or None when it is
+    empty."""
+    answer = response.strip()
+    return ("", answer) if answer else None
+
+
 @dataclass(frozen=True)
 class TurnFormat:
-    """How to split a served turn, and the assistant message key the model's chat template reads its reasoning from."""
+    """How to split a served turn, and the assistant message key the model's chat template reads its reasoning from
+    (None when the model has no reasoning channel)."""
 
     split: Callable[[str], tuple[str, str] | None]
-    reasoning_key: str
+    reasoning_key: str | None
 
 
 TURN_FORMATS = {
     "harmony": TurnFormat(split_harmony_turn, "thinking"),
     "inkling": TurnFormat(split_inkling_turn, "reasoning_content"),
+    "plain": TurnFormat(split_plain_turn, None),
 }
 
 
@@ -102,6 +111,9 @@ def build_rejection_rows(
         if shortest:
             usable.sort(key=lambda kept: (len(kept[1]) + len(kept[2]), kept[0]))
         for sample, analysis, final in usable[:per_task]:
+            assistant = {"role": "assistant", "content": final}
+            if turn_format.reasoning_key is not None:
+                assistant[turn_format.reasoning_key] = analysis
             rows.append(
                 {
                     "id": f"{record['id']}-s{sample}",
@@ -110,7 +122,7 @@ def build_rejection_rows(
                     "messages": [
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": record["prompt"]},
-                        {"role": "assistant", "content": final, turn_format.reasoning_key: analysis},
+                        assistant,
                     ],
                 }
             )
