@@ -63,14 +63,18 @@ Generation is vLLM's Inkling 2 build with the `vllm_inkling2_loop` plugin; `eval
 | test-ood dark motif, not submitted: that RFT model | 0.874 | 0.88 |
 | test-ood xor, not submitted: that RFT model | 0.429 | 0.339 |
 | test-ood kernel-5, not submitted: that RFT model | 0.795 | 0.582 |
-| fresh-ood reward (300 tasks built after the choice, scored once), the SFT model; base TODO-dec7 | - | 0.763 |
-| fresh-ood, verified best-of-3, the SFT model; base TODO-dec7 | - | 0.874 |
-| fresh-ood nor, the SFT model; base TODO-dec7 | - | 0.449 |
-| fresh-ood xnor, the SFT model; base TODO-dec7 | - | 0.784 |
-| fresh-ood kernel-7, the SFT model; base TODO-dec7 | - | 0.813 |
-| fresh-ood count-20, the SFT model; base TODO-dec7 | - | 0.849 |
-| fresh-ood fresh wording, the SFT model; base TODO-dec7 | - | 0.963 |
-| TODO-dec7 fresh-arch reward (240 tasks, seed 6000, 3 samples), the SFT model and the base model (1 sample, 16k) | - | TODO-dec7 |
+| fresh-ood reward (300 tasks built after the choice, scored once), the SFT model | 0.722 | 0.763 |
+| fresh-ood, verified best-of-3, the SFT model | - | 0.874 |
+| fresh-ood nor, the SFT model | 0.718 | 0.449 |
+| fresh-ood xnor, the SFT model | 0.412 | 0.784 |
+| fresh-ood kernel-7, the SFT model | 0.708 | 0.813 |
+| fresh-ood count-20, the SFT model | 0.966 | 0.849 |
+| fresh-ood fresh wording, the SFT model | 0.808 | 0.963 |
+| fresh-arch reward (240 tasks of the training kinds in networks no other split asks for, scored once), the SFT model | 0.932 | 0.484 |
+| fresh-arch, verified best-of-3, the SFT model | - | 0.638 |
+| fresh-arch count-3-class, the SFT model | 1.000 | 0.034 |
+| fresh-arch line-wide, the SFT model | 0.880 | 0.663 |
+| fresh-arch motif-avg-pool, the SFT model | 0.921 | 0.703 |
 
 The headline is our rerun of the eval, because its answers, logs and report are in the artifacts. mathingleft's own eval
 of the same model and settings (issue #73) is the second block of rows; the two evals differ in sampling.
@@ -80,16 +84,22 @@ correct traces, replaces it only if its val beats 0.966. It scored 0.881, so thi
 not submitted.
 
 The `fresh-ood` split is 300 tasks whose rules, kernel size, count range and wording appear in no other split. It was
-built after the choice, the model was scored on it once, and it chose nothing. The cells marked TODO-dec7 are runs
-planned for Dec 7: the base model on `fresh-ood`, and both models on `fresh-arch`, which keeps the training kinds and
-changes the network asked for.
+built after the choice, each model was scored on it once, and it chose nothing. The base ran at 1 sample and 16,384
+tokens. Our 0.763 against the base's 0.722 is inside noise.
+
+The `fresh-arch` split is 240 tasks of the training kinds in networks no other split asks for: a motif with average
+pooling, a line with two channels and a hidden layer of two, a count with a third output class. It was scored the same
+way. The base scores 0.932 and ours 0.484: the base reasons about the network it is asked for, and our model, trained
+only on the standard networks, mostly does not. The 3-class count falls from 1.000 to 0.034. The answers stay unread, so
+the cause is not traced.
 
 The derivation method is held-out-informed: its rows were designed in the qwen lane after seeing which held-out axes
 the earlier rows failed.
 
-`competition/artifacts/inkling/` holds `reports/`, the evaluate report behind each of our points, the RFT model's and
-the `fresh-ood` one, and `logs/`, their generation and scoring logs with local paths redacted. The answer files are not
-in git; they go to the HF dataset, and the `fresh-ood` ones stay unopened until after the cutoff, as their rules say.
+`competition/artifacts/inkling/` holds `reports/`, the evaluate report behind each of our points, the RFT model's, and
+both models' on `fresh-ood` and `fresh-arch`, and `logs/`, their generation and scoring logs with local paths redacted.
+The answer files are not in git; they go to the HF dataset, and the `fresh-ood` and `fresh-arch` ones stay unopened
+until after the cutoff, as their rules say.
 
 ## How to reproduce
 

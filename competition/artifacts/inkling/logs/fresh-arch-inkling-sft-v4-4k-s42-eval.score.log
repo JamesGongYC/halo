@@ -1,0 +1,10 @@
+split       pass@1  verified  parse fails  per-sample
+fresh-arch   0.484     0.638           59  [0.4773, 0.4931, 0.4826]
+fresh-arch by axis: pass@1 / verified best-of-n reward
+  count-3-class            0.034   0.053  n=222
+  line-wide                0.663   0.924  n=225
+  motif-avg-pool           0.703   0.879  n=273
+fresh-arch by family: pass@1 / verified best-of-n reward
+  count3                   0.034   0.053  n=222
+  line                     0.663   0.924  n=225
+  motif                    0.703   0.879  n=273

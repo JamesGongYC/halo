@@ -86,7 +86,7 @@ result:
   value: 0.771      # the same WITH it
   repeats: 3        # how many times you measured each side. At least 3.
   seed: 42
-  conditions: "value is one model, the LoRA adapter of run inkling-mini-deriv-v4-4k-s42 (training seed 42, which is result.seed) folded into the release. The rule to submit it was fixed in issue #79 before the RFT eval: the RFT model replaces it only if its val beats 0.966, this model's val at 4k rows; the RFT model scored val 0.881, so this model stays. repeats counts the 3 samples per task for ours; the base model has 1 sample per task, so its numbers carry more noise. Each eval is a 1x B200 container on Modal: generation by modal_generate with --engine inkling2-loop, vLLM's Inkling 2 build plus the vllm_inkling2_loop plugin in public.ecr.aws/whitecircle/halo:vllm-0.1.dev25249-1.3.0, then evaluate.py scores the answers. The splits are the ones splits.py builds, checked against splits_manifest.json: 300 val, 500 test-id and 600 test-ood tasks. Ours: 3 samples per task, temperature 0.7, top-p 0.95, at most 4,096 new tokens, max-model-len 8,192, sampling seed 0. The base model and the RFT model reason at length, so they run at 16,384 new tokens and max-model-len 20,480, with the same temperature, top-p and seed. The base model's numbers are mathingleft's, from issue #70. The headline for ours is our rerun of the eval, whose answers, logs and report are in the artifacts; mathingleft's own eval of the same model at the same settings (issue #73) is in the points. The fresh-ood points use the 300 tasks splits.py builds as fresh-ood (seed 5000, pinned in splits_manifest.json) with the settings above; the split was built after the choice, the model was scored on it once, and it chose nothing. Points marked not submitted are a model that missed the rule fixed before its eval"    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "value is one model, the LoRA adapter of run inkling-mini-deriv-v4-4k-s42 (training seed 42, which is result.seed) folded into the release. The rule to submit it was fixed in issue #79 before the RFT eval: the RFT model replaces it only if its val beats 0.966, this model's val at 4k rows; the RFT model scored val 0.881, so this model stays. repeats counts the 3 samples per task for ours; the base model has 1 sample per task, so its numbers carry more noise. Each eval is a 1x B200 container on Modal: generation by modal_generate with --engine inkling2-loop, vLLM's Inkling 2 build plus the vllm_inkling2_loop plugin in public.ecr.aws/whitecircle/halo:vllm-0.1.dev25249-1.3.0, then evaluate.py scores the answers. The splits are the ones splits.py builds, checked against splits_manifest.json: 300 val, 500 test-id and 600 test-ood tasks. Ours: 3 samples per task, temperature 0.7, top-p 0.95, at most 4,096 new tokens, max-model-len 8,192, sampling seed 0. The base model and the RFT model reason at length, so they run at 16,384 new tokens and max-model-len 20,480, with the same temperature, top-p and seed. The base model's numbers are mathingleft's, from issue #70. The headline for ours is our rerun of the eval, whose answers, logs and report are in the artifacts; mathingleft's own eval of the same model at the same settings (issue #73) is in the points. The fresh-ood points use the 300 tasks splits.py builds as fresh-ood (seed 5000, pinned in splits_manifest.json) with the settings above; the split was built after the choice, the model was scored on it once, and it chose nothing. The fresh-arch points use the 240 tasks splits.py builds as fresh-arch (seed 6000, pinned in splits_manifest.json): training kinds in a network no other split asks for, a motif with average pooling, a line with two channels and a hidden layer of two, a count with a third output class. The base model's fresh-ood and fresh-arch points ran after the choice too, once each, at 1 sample and 16,384 new tokens. Points marked not submitted are a model that missed the rule fixed before its eval"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
@@ -114,14 +114,18 @@ result:
     - {label: "test-ood dark motif, not submitted: that RFT model", baseline: 0.874, value: 0.88}
     - {label: "test-ood xor, not submitted: that RFT model", baseline: 0.429, value: 0.339}
     - {label: "test-ood kernel-5, not submitted: that RFT model", baseline: 0.795, value: 0.582}
-    - {label: "fresh-ood reward (300 tasks built after the choice, scored once), the SFT model; base TODO-dec7", baseline: null, value: 0.763}
-    - {label: "fresh-ood, verified best-of-3, the SFT model; base TODO-dec7", baseline: null, value: 0.874}
-    - {label: "fresh-ood nor, the SFT model; base TODO-dec7", baseline: null, value: 0.449}
-    - {label: "fresh-ood xnor, the SFT model; base TODO-dec7", baseline: null, value: 0.784}
-    - {label: "fresh-ood kernel-7, the SFT model; base TODO-dec7", baseline: null, value: 0.813}
-    - {label: "fresh-ood count-20, the SFT model; base TODO-dec7", baseline: null, value: 0.849}
-    - {label: "fresh-ood fresh wording, the SFT model; base TODO-dec7", baseline: null, value: 0.963}
-    - {label: "TODO-dec7 fresh-arch reward (240 tasks, seed 6000, 3 samples), the SFT model and the base model (1 sample, 16k)", baseline: null, value: null}
+    - {label: "fresh-ood reward (300 tasks built after the choice, scored once), the SFT model", baseline: 0.722, value: 0.763}
+    - {label: "fresh-ood, verified best-of-3, the SFT model", baseline: null, value: 0.874}
+    - {label: "fresh-ood nor, the SFT model", baseline: 0.718, value: 0.449}
+    - {label: "fresh-ood xnor, the SFT model", baseline: 0.412, value: 0.784}
+    - {label: "fresh-ood kernel-7, the SFT model", baseline: 0.708, value: 0.813}
+    - {label: "fresh-ood count-20, the SFT model", baseline: 0.966, value: 0.849}
+    - {label: "fresh-ood fresh wording, the SFT model", baseline: 0.808, value: 0.963}
+    - {label: "fresh-arch reward (240 tasks of the training kinds in networks no other split asks for, scored once), the SFT model", baseline: 0.932, value: 0.484}
+    - {label: "fresh-arch, verified best-of-3, the SFT model", baseline: null, value: 0.638}
+    - {label: "fresh-arch count-3-class, the SFT model", baseline: 1.0, value: 0.034}
+    - {label: "fresh-arch line-wide, the SFT model", baseline: 0.88, value: 0.663}
+    - {label: "fresh-arch motif-avg-pool, the SFT model", baseline: 0.921, value: 0.703}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -227,13 +231,13 @@ notes: >-          # free form: anything else the judges should know
   the difference. The rerun is the headline because its answers, logs and report are in the artifacts. The
   derivation method is held-out-informed: the v4 rows were designed in the qwen lane after seeing which held-out
   axes its v3 rows failed. The answer files are not in git; they go to the HF dataset (the RFT model's alone are
-  170 MB), and the fresh-ood answer files stay unopened until after the cutoff, as their rules say.
+  170 MB), and the fresh-ood and fresh-arch answer files stay unopened until after the cutoff, as their rules say.
   competition/artifacts/inkling holds, under reports/, the evaluate report behind each result point of our rerun,
-  of the RFT model and of fresh-ood, and under logs/ their generation and scoring logs with local paths redacted.
+  of the RFT model and of both models on fresh-ood and fresh-arch, and under logs/ their generation and scoring logs
+  with local paths redacted.
   mathingleft's own eval is in issue #73, not in the artifacts. mathingleft's own coding agent, tagged
-  mathingleft-a1 on the board, names no model in the issues, so agents lists only ours. Still to run on Dec 7, each
-  marked TODO-dec7 in points and null there: the base model on fresh-ood, and the SFT model and the base model
-  on fresh-arch (240 tasks, seed 6000). The fresh-arch split is not in splits.py on this branch yet. RFT here is
+  mathingleft-a1 on the board, names no model in the issues, so agents lists only ours. The fresh-ood and fresh-arch
+  task files these evals read match, byte for byte, the ones splits.py builds on this branch. RFT here is
   rejection-sampled fine-tuning on Mini's own shortest correct traces (run inkling-mini-rft-shortest1-1200-s42).
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
   The gain over the base model is on the training kinds (test-id) and on val, not on the held-out kinds overall: test-ood
@@ -247,8 +251,13 @@ limitations: >-     # free form: where it does not help, what it costs, what you
   General ability, such as GSM8K and MMLU, was not measured for this model. Only one training seed (42) and one row
   count (4,000) were run, so there is no seed spread, and the 12,000-row scale of the qwen lane was not tried. The
   methods were designed after seeing which held-out axes qwen's v3 rows failed, so test-ood is not a clean test of
-  them; fresh-ood, built after the choice, is the cleaner one. The fresh-arch results, on tasks that keep the
-  training kinds and change the network asked for, are still to come (TODO-dec7).
+  them; fresh-ood, built after the choice, is the cleaner one. On fresh-arch, which keeps the training
+  kinds and changes the network asked for, the SFT model scores 0.484 against the base's 0.932: the count with a third
+  output class falls from 1.000 to 0.034, the line with spare channels and a hidden layer from 0.880 to 0.663, the
+  motif with average pooling from 0.921 to 0.703. The base model reasons at 16,384 tokens and adapts to the network it
+  is asked for; the SFT model, trained only on the standard networks, mostly does not. The answers stay unread, so the
+  cause is not traced. On fresh-ood the SFT model's 0.763 against the base's 0.722 is inside noise, and 23.7% of the
+  base model's fresh-ood answers hit the 16,384-token cap.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
