@@ -122,6 +122,11 @@ result:
     - {label: "fresh-arch motif-avg-pool (average pooling in place of max), the soup", baseline: 0.0, value: 0.671}
     - {label: "fresh-arch line-wide (a spare conv channel and hidden unit), the soup", baseline: 0.0, value: 0.576}
     - {label: "fresh-arch count-3-class (three output logits), the soup", baseline: 0.0, value: 0.013}
+    - {label: "fresh-arch-2 reward (240 tasks of network changes no other split has, built after the choice, scored once), the soup", baseline: null, value: 0.076}
+    - {label: "fresh-arch-2 count-4-class (four output logits), the soup", baseline: null, value: 0.020}
+    - {label: "fresh-arch-2 motif-wider (three channels and four hidden units), the soup", baseline: null, value: 0.161}
+    - {label: "fresh-arch-2 dark-motif-avg-pool (a dark motif under average pooling), the soup", baseline: null, value: 0.038}
+    - {label: "val-arch reward (300 tasks of the network changes #108 selects on), the soup, scored by the team lead in #108", baseline: null, value: 0.283}
     - {label: "test-ood reward, not submitted: soup of a recipe that reads each motif row by row through the legend (val 0.921; its rule needed above 0.976)", baseline: 0.002, value: 0.940}
     - {label: "test-ood dark motif, not submitted: that row-by-row soup", baseline: 0.0, value: 0.741}
     - {label: "test-ood reward, not submitted: mean of that row-by-row soup's 3 seeds", baseline: 0.002, value: 0.858}
@@ -135,6 +140,16 @@ result:
     - {label: "GSM8K-200 accuracy, not submitted: 1 part soup to 1 part base model", baseline: 0.955, value: 0.913}
     - {label: "MMLU-200 accuracy, not submitted: 1 part soup to 1 part base model", baseline: 0.778, value: 0.760}
     - {label: "test-ood reward, not submitted: soup of all nine v4 and v5 seeds (val 0.955)", baseline: 0.002, value: 0.678}
+    - {label: "val-arch reward, not submitted: v5's rows plus 3,000 train-arch derivations (#108), seed 1 (its rule needed above the soup's 0.283 and val at least 0.966)", baseline: null, value: 0.187}
+    - {label: "val reward, not submitted: that train-arch seed 1", baseline: null, value: 0.938}
+    - {label: "test-id reward, not submitted: that train-arch seed 1", baseline: 0.002, value: 0.998}
+    - {label: "test-ood reward, not submitted: that train-arch seed 1", baseline: 0.002, value: 0.767}
+    - {label: "test-ood kernel-5, not submitted: that train-arch seed 1", baseline: 0.0, value: 0.594}
+    - {label: "fresh-arch reward, not submitted: that train-arch seed 1", baseline: 0.0, value: 0.663}
+    - {label: "fresh-arch line-wide, not submitted: that train-arch seed 1", baseline: 0.0, value: 0.986}
+    - {label: "fresh-arch motif-avg-pool, not submitted: that train-arch seed 1", baseline: 0.0, value: 0.931}
+    - {label: "fresh-arch count-3-class, not submitted: that train-arch seed 1", baseline: 0.0, value: 0.006}
+    - {label: "fresh-arch-2 reward, not submitted: that train-arch seed 1", baseline: null, value: 0.122}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -243,10 +258,16 @@ notes: >-          # free form: anything else the judges should know
   one that writes line kernels row by row. The other three are the soup blended toward the base model (WiSE-FT,
   Wortsman et al., 2022) at two ratios and a soup of all nine v4 and v5 seeds. The artifacts label them v6-rowsym (the
   row-by-row recipe), v7-rowsym-lines, v8-rowsym-colour, v9-rowsym-roles, wise-v5-soup-a075, wise-v5-soup-a050 and
-  soup-nine-v4-v5. competition/artifacts/qwen holds, under reports/, the evaluate report behind every result point,
-  the forgetting reports and each soup's provenance. Under logs/ are the training, soup and eval logs with local
-  paths redacted, and under answers/ the val and test answer files of every model in the points. The fresh-ood and
-  fresh-arch answer files stay unopened until after the cutoff, as their rules say, and go to the HF dataset.
+  soup-nine-v4-v5. Issue #108 then opened one more round on networks: v5's 12,000 rows plus 3,000 derivations on
+  train-arch, train tasks that each change the network once. Its seed 1 (v10-arch-15k-seed1) missed the rule fixed
+  there, val-arch above the soup's 0.283 and val at least 0.966, with 0.187 and 0.938, so no other seed was trained. The
+  derivation writer was built after #108 published every set's changes. It derives val-arch, fresh-arch and fresh-arch-2
+  correctly in memory, but it writes no training rows for them, so the rows teach only train-arch's changes.
+  competition/artifacts/qwen holds, under reports/, the evaluate report behind every result point, the forgetting
+  reports and each soup's provenance. Under logs/ are the training, soup and eval logs with local paths redacted, and
+  under answers/ the val and test answer files of every model in the points. The answer files of the late splits,
+  fresh-ood, fresh-arch and fresh-arch-2, stay unopened until after the cutoff, as their rules say, and go to the HF
+  dataset.
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
   It learned the networks it trained on more than the skill of writing weights. fresh-arch keeps the training
   tasks and changes only the network asked for: average pooling in place of max, a spare conv channel and hidden
@@ -259,6 +280,12 @@ limitations: >-     # free form: where it does not help, what it costs, what you
   polarity. The row-by-row recipe above fixes most of that but missed its val rule on held-out colour pairs. On
   fresh-ood, xnor is the weakest kind, 0.547. The three seeds each fail xor in their own way (one computes "B and not A", the other two write a
   constant output in part of their answers) and score 0.659 to 0.838 there; only their average computes xor in nearly every answer.
+  fresh-arch-2, three more network changes no split trains (four output logits, a wider motif network, average pooling
+  on dark motifs), puts the soup at 0.076. Training on train-arch's changes (#108's seed 1, not submitted) raises
+  fresh-arch to 0.663, on the two changes closest to its rows, and fresh-arch-2 to 0.122, while counts with more than
+  two output logits stay near 0. It loses on val-arch, and it costs kernels larger than 3x3, which no training row uses:
+  kernel-5 on test-ood falls from 0.917 to 0.594, and on val's 4x4 lines 39 of 147 answers write a 3x4 kernel, which no
+  v5 seed does. This is one seed, so these are observations.
   General ability drops 4 to 8 points (GSM8K-200 0.955 to 0.878, MMLU-200 0.778 to 0.732). Mixing the base's own
   chat answers back into training recovers most of that, but test-ood falls from 0.743 to 0.685 for v4 seed 1.
   Blending the weights toward the base doesn't: at 3 parts to 1, GSM8K-200 rises to 0.890 and MMLU-200 falls to
