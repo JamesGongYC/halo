@@ -1,0 +1,10 @@
+✓ Initialized. View run at 
+https://modal.com/apps/jackshi/main/ap-dnS5U9X76V8Ys15Gx4P18A
+✓ Created objects.
+├── ✓ Uploaded PythonPackage:scripts
+└── ✓ Created Function soup.
+wrote the soup to /mnt/halo/runs/gptoss-gen-soup/merged: 411 tensors averaged, 0 copied
+Stopping app - local entrypoint completed.
+[modal-client] 2026-12-07T01:52:09-0800 Timed out waiting for final app logs.
+✓ App completed. View run at 
+https://modal.com/apps/jackshi/main/ap-dnS5U9X76V8Ys15Gx4P18A
