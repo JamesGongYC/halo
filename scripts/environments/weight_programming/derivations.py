@@ -14,18 +14,21 @@ from typing import NamedTuple
 
 import numpy as np
 
-from scripts.environments.weight_programming.splits import SPLITS
+from scripts.environments.weight_programming.splits import SPLITS, network_split
 from scripts.environments.weight_programming.tasks import (
     COLORS,
+    COUNT_BIN_FAMILIES,
     OP_TEXT,
     SYSTEM_PROMPT,
     Symbols,
     TaskSpec,
+    build_detector_weights,
     build_legend,
     build_mask,
     build_oracle_weights,
     build_prompt,
     compose_op_value,
+    count_thresholds,
     score_response,
 )
 
@@ -34,6 +37,8 @@ COMPOSE_STEPS = ("named", "truth-table")
 FILTER_STEPS = ("cells", "rows")
 LINE_STEPS = ("rule", "rows")
 COLOR_STEPS = ("plain", "unused", "roles")
+# The only splits SFT rows may come from: every other split is for selection or scoring.
+TRAINING_SPLITS = ("train", "train-arch")
 HELD_OUT_FAMILIES = ("dark_motif",)
 HELD_OUT_OPS = ("xor", "nor", "xnor")
 SYMBOL_FAMILIES = ("line", "motif", "count", "compose")
@@ -62,6 +67,8 @@ _OP_FORMULA = {
 }
 
 
+# The pooled features a family's construction needs; every other family needs one.
+_FEATURES = {"color": 2, "color3": 2, "compose": 2}
 _CASES = ((0, 0), (0, 1), (1, 0), (1, 1))
 _CASE_TEXT = {
     (0, 0): "neither A nor B appears",
@@ -90,6 +97,63 @@ def _positions_line(spec: TaskSpec) -> str:
     arch = spec.arch
     side = arch.size - arch.kernel + 1
     return f"The valid {arch.kernel}x{arch.kernel} convolution on a {arch.size}x{arch.size} image has ({arch.size}-{arch.kernel}+1)^2 = {side}^2 = {side * side} positions."
+
+
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
+def _network_lines(spec: TaskSpec, features: int, units: int, what: str) -> list[str]:
+    """The network the prompt describes, read off, against the ``features`` pooled features and ``units`` hidden units
+    the construction needs for ``what``; whatever it does not need is named spare."""
+    arch = spec.arch
+    hidden = f"a hidden layer of {arch.hidden} units" if arch.hidden else "no hidden layer"
+    needs = _plural(features, "feature") + (f" and {_plural(units, 'hidden unit')}" if arch.hidden else "")
+    spare = [f"conv channel {c}" for c in range(features, arch.channels)]
+    spare += [f"hidden unit {u + 1}" for u in range(units, arch.hidden)] if arch.hidden else []
+    verdict = f"{_join(spare)} {'is' if len(spare) == 1 else 'are'} spare" if spare else "no part of it is spare"
+    return [
+        f"Network: the prompt gives {_plural(arch.channels, 'conv channel')}, {'max' if arch.pool == 'max' else 'average'} "
+        f"pool, {hidden} and {arch.classes} logits. This task needs {needs} ({what}), so {verdict}."
+    ]
+
+
+def _spare_channel_lines(spec: TaskSpec, features: int) -> list[str]:
+    spare = list(range(features, spec.arch.channels))
+    if not spare:
+        return []
+    weights = _join([f"conv_w[{c}]" for c in spare])
+    biases = _join([f"conv_b[{c}]" for c in spare])
+    return [
+        f"Spare conv channel{'s' if len(spare) > 1 else ''} {_join(list(map(str, spare)))}: every weight in {weights} and "
+        f"the bias {biases} is 0, so the output is 0 at every position, ReLU keeps 0 and the pooled feature is 0."
+    ]
+
+
+def _hidden_lines(spec: TaskSpec, names: list[str], weights: dict) -> list[str]:
+    """Each used feature copied through one hidden unit and the spare units zeroed; empty without a hidden layer."""
+    if not spec.arch.hidden:
+        return []
+    hid_w = weights["hid_w"]
+    copies = "; ".join(
+        f"unit {i + 1} copies {name}: hid_w row {_format_tensor(hid_w[i], 0)}, hid_b 0, h{i + 1} = ReLU({name}) = {name}"
+        for i, name in enumerate(names)
+    )
+    lines = [f"Hidden layer: {copies}. ReLU changes nothing, because a pooled feature is never negative."]
+    lines += [
+        f"Unit {i + 1} is spare: hid_w row {_format_tensor(hid_w[i], 0)}, hid_b 0, and its out_w column is 0."
+        for i in range(len(names), spec.arch.hidden)
+    ]
+    return lines
+
+
+def _readers(spec: TaskSpec, names: list[str]) -> list[str]:
+    """What the readout reads: the hidden units when there are any, else the pooled features."""
+    return [f"h{i + 1}" for i in range(len(names))] if spec.arch.hidden else names
 
 
 def _symbol_value(legend: str, symbol: str) -> int:
@@ -231,50 +295,118 @@ def _filter_lines(
 
 
 def _single_pattern(
-    spec: TaskSpec, rng: random.Random, symbols: Symbols | None, filter_steps: str, line_steps: str
+    spec: TaskSpec,
+    rng: random.Random,
+    symbols: Symbols | None,
+    filter_steps: str,
+    line_steps: str,
+    weights: dict,
+    changed: bool,
 ) -> list[str]:
     arch = spec.arch
     thing = f"the {spec.params['orientation']} run" if spec.family == "line" else "the pattern"
-    lines = [
+    lines = _network_lines(spec, 1, 1, "the pattern detector") if changed else []
+    lines.append(
         _say(
             rng,
             "Step 1: one matched filter detects the pattern.",
             "Step 1: write one filter that fires on the pattern.",
         )
-    ]
+    )
     lines += _filter_lines(spec.params, spec, None, rng, symbols, filter_steps, line_steps)
-    lines += [
-        "Step 2: pooling and readout.",
-        _positions_line(spec),
-        f"Max pool keeps the largest output, so the feature f is 1 if some window holds {thing}, else 0. The empty border ring of {arch.kernel - 1} pixels keeps every placement fully inside some window.",
-        _say(
-            rng,
-            "Readout: class 0 logit = 0*f + 0.5 = 0.5, class 1 logit = 1*f + 0 = f. With f = 1, class 1 wins (1 > 0.5). With f = 0, class 0 wins (0 < 0.5).",
-            "Class 0 gets the constant 0.5 (out_w row 0 = [0], out_b 0.5). Class 1 gets f (out_w row 1 = [1], out_b 0). It wins exactly when f = 1.",
-        ),
-    ]
+    lines += ["Step 2: pooling and readout.", _positions_line(spec)]
+    ring = f"The empty border ring of {arch.kernel - 1} pixels keeps every placement fully inside some window."
+    if not changed:
+        lines += [
+            f"Max pool keeps the largest output, so the feature f is 1 if some window holds {thing}, else 0. {ring}",
+            _say(
+                rng,
+                "Readout: class 0 logit = 0*f + 0.5 = 0.5, class 1 logit = 1*f + 0 = f. With f = 1, class 1 wins (1 > 0.5). With f = 0, class 0 wins (0 < 0.5).",
+                "Class 0 gets the constant 0.5 (out_w row 0 = [0], out_b 0.5). Class 1 gets f (out_w row 1 = [1], out_b 0). It wins exactly when f = 1.",
+            ),
+        ]
+        return lines
+    positions = arch.conv_positions
+    if arch.pool == "max":
+        lines.append(
+            f"Max pool keeps the largest output, so the feature f is 1 if some window holds {thing}, else 0. {ring}"
+        )
+    else:
+        lines.append(
+            f"Average pool divides the sum over the {positions} positions by {positions}. A detector that outputs 1 at each window "
+            f"holding {thing} gives f = k/{positions} with k >= 1 when it is present and f = 0 when it is absent. {ring}"
+        )
+    lines += _spare_channel_lines(spec, 1)
+    lines += _hidden_lines(spec, ["f"], weights)
+    feature = _readers(spec, ["f"])[0]
+    logit = f"{positions}*{feature} = k" if arch.pool == "avg" else feature
+    row1 = _format_tensor(weights["out_w"][1], 0)
+    row0 = _format_tensor(weights["out_w"][0], 0)
+    if arch.pool == "avg":
+        lines.append(
+            f"Readout: multiply the readout weight by {positions}, so out_w row 1 = {row1} and class 1 logit = {logit}. Class 0 logit = 0.5 (out_w row 0 = {row0}, out_b = [0.5, 0]). "
+            f"Present: k >= 1, so class 1 wins by k - 0.5 >= 0.5. Absent: 0 against 0.5, so class 0 wins by 0.5."
+        )
+    else:
+        lines.append(
+            f"Readout: class 1 logit = {feature} (out_w row 1 = {row1}), class 0 logit = 0.5 (out_w row 0 = {row0}, out_b = [0.5, 0]). "
+            f"With {feature} = 1, class 1 wins (1 > 0.5). With {feature} = 0, class 0 wins (0 < 0.5)."
+        )
     return lines
 
 
-def _count(spec: TaskSpec, rng: random.Random) -> list[str]:
-    k, mid, n = spec.arch.kernel, spec.arch.kernel // 2, spec.params["n"]
-    positions = spec.arch.conv_positions
+def _centre_tap_lines(spec: TaskSpec) -> list[str]:
+    k, mid = spec.arch.kernel, spec.arch.kernel // 2
     return [
         "Step 1: read each pixel through the centre tap.",
         _positions_line(spec),
         f"Weight 1 at the centre ({mid}, {mid}) of the {k}x{k} window, 0 elsewhere, bias 0. Each position outputs the pixel at its window centre, so ReLU changes nothing.",
         f"The empty border ring of {k - 1} pixels holds no lit pixel, so every lit pixel is the centre of one window and no other. The conv outputs sum to the lit count.",
-        "Step 2: average pool and readout.",
-        f"Average pool over {positions} positions gives f = count/{positions}.",
-        _say(
-            rng,
-            f"Class 1 logit = {positions}*f + 0 = count. Class 0 logit = {n} + 0.5 = {n + 0.5}. Class 1 wins iff count > {n + 0.5}, which for whole numbers means count > {n}.",
-            f"Set out_w row 1 = [{positions}], so class 1 logit = {positions}*f = count. Set out_b[0] = {n} + 0.5 = {n + 0.5} for class 0. Class 1 wins iff count > {n}.",
-        ),
     ]
 
 
-def _color(spec: TaskSpec, rng: random.Random, color_steps: str) -> list[str]:
+def _count(spec: TaskSpec, rng: random.Random, weights: dict, changed: bool) -> list[str]:
+    n = spec.params["n"]
+    positions = spec.arch.conv_positions
+    feature = _readers(spec, ["f"])[0]
+    lines = _network_lines(spec, 1, 1, "the lit-pixel count") if changed else []
+    lines += [
+        *_centre_tap_lines(spec),
+        "Step 2: average pool and readout.",
+        f"Average pool over {positions} positions gives f = count/{positions}.",
+        *_hidden_lines(spec, ["f"], weights),
+        _say(
+            rng,
+            f"Class 1 logit = {positions}*{feature} + 0 = count. Class 0 logit = {n} + 0.5 = {n + 0.5}. Class 1 wins iff count > {n + 0.5}, which for whole numbers means count > {n}.",
+            f"Set out_w row 1 = {_format_tensor(weights['out_w'][1], 0)}, so class 1 logit = {positions}*{feature} = count. Set out_b[0] = {n} + 0.5 = {n + 0.5} for class 0. Class 1 wins iff count > {n}.",
+        ),
+    ]
+    return lines
+
+
+def _count_bins(spec: TaskSpec, weights: dict, changed: bool) -> list[str]:
+    positions = spec.arch.conv_positions
+    feature = _readers(spec, ["f"])[0]
+    cuts = count_thresholds(spec)
+    logits = "; ".join(
+        f"class {c}: {_format_number(weights['out_w'][c][0] / positions)}*count + ({_format_number(weights['out_b'][c])})"
+        for c in range(spec.arch.classes)
+    )
+    return [
+        *(_network_lines(spec, 1, 1, "the lit-pixel count") if changed else []),
+        *_centre_tap_lines(spec),
+        "Step 2: average pool and readout.",
+        f"Average pool over {positions} positions gives f = count/{positions}.",
+        *_hidden_lines(spec, ["f"], weights),
+        "The classes are bins of the lit count, cut at "
+        + ", ".join(f"n{i + 1} = {n}" for i, n in enumerate(cuts))
+        + ".",
+        f"Class c logit = c*{positions}*{feature} - ((n1 + 0.5) + ... + (nc + 0.5)) = c*count - (the first c cuts plus 0.5 each); class 0 logit is 0. So {logits}.",
+        "Going from class c-1 to class c changes the logit by count - (nc + 0.5), which is positive exactly when count > nc, so the argmax is the number of cuts the count exceeds.",
+    ]
+
+
+def _color(spec: TaskSpec, rng: random.Random, color_steps: str, weights: dict, changed: bool) -> list[str]:
     a, b = spec.params["a"], spec.params["b"]
     ia, ib = COLORS.index(a), COLORS.index(b)
     unused = []
@@ -286,7 +418,9 @@ def _color(spec: TaskSpec, rng: random.Random, color_steps: str) -> list[str]:
         ]
     k, mid = spec.arch.kernel, spec.arch.kernel // 2
     positions = spec.arch.conv_positions
-    return [
+    r0, r1 = _readers(spec, ["f0", "f1"])
+    lines = _network_lines(spec, 2, 2, "the two colour counts") if changed else []
+    lines += [
         "Step 1: read each pixel through the centre tap, in two channels.",
         _positions_line(spec),
         f"Input channels are red 0, green 1, blue 2. Here a = {a} is channel {ia} and b = {b} is channel {ib}.",
@@ -296,12 +430,27 @@ def _color(spec: TaskSpec, rng: random.Random, color_steps: str) -> list[str]:
         f"Each lit pixel is the centre of one window and no other, because the empty border ring is {k - 1} pixels wide. So channel 0 counts {a} pixels and channel 1 counts {b} pixels.",
         "Step 2: average pool and readout.",
         f"Average pool over {positions} positions gives f0 = count_{a}/{positions} and f1 = count_{b}/{positions}.",
+        *_hidden_lines(spec, ["f0", "f1"], weights),
+    ]
+    out_w, out_b = weights["out_w"], weights["out_b"]
+    if spec.arch.classes == 3:
+        lines.append(
+            f"Three logits, with count_{a} = {positions}*{r0} and count_{b} = {positions}*{r1}. "
+            f"Class 0 logit = count_{b} - count_{a} - 0.5 (out_w row 0 = {_format_tensor(out_w[0], 0)}, out_b[0] = {_format_number(out_b[0])}). "
+            f"Class 1 logit = 0 (out_w row 1 = {_format_tensor(out_w[1], 0)}, out_b[1] = {_format_number(out_b[1])}). "
+            f"Class 2 logit = count_{a} - count_{b} - 0.5 (out_w row 2 = {_format_tensor(out_w[2], 0)}, out_b[2] = {_format_number(out_b[2])}). "
+            f"With fewer {a} than {b} the difference is at most -1, so class 0 is at least 0.5 and wins. On a tie both are -0.5, below 0, so class 1 wins. "
+            f"With more {a} than {b}, class 2 is at least 0.5 and wins."
+        )
+        return lines
+    lines.append(
         _say(
             rng,
-            f"Class 1 logit = {positions}*f0 - {positions}*f1 - 0.5 = count_{a} - count_{b} - 0.5. Class 0 logit = 0. Class 1 wins iff count_{a} - count_{b} > 0.5, so only when {a} is strictly more. A tie gives -0.5 < 0, so class 0.",
-            f"Set out_w row 1 = [{positions}, -{positions}] and out_b[1] = -0.5, so class 1 logit = count_{a} - count_{b} - 0.5, against 0 for class 0. Class 1 needs count_{a} - count_{b} >= 1, and a tie stays class 0.",
-        ),
-    ]
+            f"Class 1 logit = {positions}*{r0} - {positions}*{r1} - 0.5 = count_{a} - count_{b} - 0.5. Class 0 logit = 0. Class 1 wins iff count_{a} - count_{b} > 0.5, so only when {a} is strictly more. A tie gives -0.5 < 0, so class 0.",
+            f"Set out_w row 1 = {_format_tensor(out_w[1], 0)} and out_b[1] = -0.5, so class 1 logit = count_{a} - count_{b} - 0.5, against 0 for class 0. Class 1 needs count_{a} - count_{b} >= 1, and a tie stays class 0.",
+        )
+    )
+    return lines
 
 
 def _format_number(value: float) -> str:
@@ -517,11 +666,11 @@ def _channel_label(spec: TaskSpec, channel: int, name_roles: bool) -> str:
 def _kernel_section(spec: TaskSpec, weights: dict, name_roles: bool = False) -> str:
     """Every conv kernel as its own labelled block in the JSON's order, then each other tensor on one line; with
     ``name_roles`` a colour block's header says whether its input channel is counted as a or b or not counted."""
-    arch = spec.arch
+    arch, features = spec.arch, _FEATURES.get(spec.family, 1)
     lines = ["Weights as they appear in the JSON:"]
     for o, out_kernels in enumerate(weights["conv_w"]):
         for c, kernel in enumerate(out_kernels):
-            who = f" (pattern {'AB'[o]})" if arch.channels == 2 and arch.in_channels == 1 else ""
+            who = f" (pattern {'AB'[o]})" if spec.family == "compose" else " (spare, all 0)" if o >= features else ""
             where = f"input channel {c}" + (
                 f" ({_channel_label(spec, c, name_roles)})" if arch.in_channels == 3 else ""
             )
@@ -556,7 +705,6 @@ def build_derived_weights(
     """The weights ``build_derivation`` writes: its pattern filters are built from the prompt's legend (drawn with
     ``symbols``) and its compose readout is an OR of conjunctions over the hidden layer, taken from ``OP_UNITS`` for
     the ``named`` steps and from the rule's class-1 cases for ``truth-table``, which also covers a held-out op."""
-    weights = build_oracle_weights(spec)
     if spec.family == "compose":
         filters = [_legend_kernel(spec.params[key], spec, symbols) for key in ("a", "b")]
         conv_w, conv_b = [[f[0].tolist()] for f in filters], [f[1] for f in filters]
@@ -568,8 +716,8 @@ def build_derived_weights(
         return _compose_weights(conv_w, conv_b, rows, spec.arch.hidden)
     if spec.family in ("line", "motif", "dark_motif"):
         kernel, bias = _legend_kernel(spec.params, spec, symbols)
-        return {**weights, "conv_w": kernel[None, None].tolist(), "conv_b": [bias]}
-    return weights
+        return build_detector_weights(spec.arch, kernel, bias)
+    return build_oracle_weights(spec)
 
 
 def build_derivation(
@@ -599,14 +747,23 @@ def build_derivation(
         reject_held_out(spec)
     rng = random.Random(row_id)
     weights = build_derived_weights(spec, compose_steps, symbols)
+    changed = network_split(spec) != "standard"
     if spec.family == "count":
-        lines = _count(spec, rng)
-    elif spec.family == "color":
-        lines = _color(spec, rng, color_steps)
+        lines = _count(spec, rng, weights, changed)
+    elif spec.family in COUNT_BIN_FAMILIES:
+        lines = _count_bins(spec, weights, changed)
+    elif spec.family in ("color", "color3"):
+        lines = _color(spec, rng, color_steps, weights, changed)
     elif spec.family == "compose":
-        lines = _compose(spec, rng, weights, compose_steps, filter_steps, line_steps, symbols)
+        used = (
+            len(_truth_table_units(spec.params["op"], spec.arch.hidden))
+            if compose_steps == "truth-table"
+            else len(OP_UNITS[spec.params["op"]])
+        )
+        lines = _network_lines(spec, 2, used, "detectors A and B") if changed else []
+        lines += _compose(spec, rng, weights, compose_steps, filter_steps, line_steps, symbols)
     else:
-        lines = _single_pattern(spec, rng, symbols, filter_steps, line_steps)
+        lines = _single_pattern(spec, rng, symbols, filter_steps, line_steps, weights, changed)
     return "\n".join(lines) + "\n\n" + _kernel_section(spec, weights, color_steps == "roles"), weights
 
 
@@ -675,6 +832,13 @@ def _read_split(splits: Path, split: str) -> list[dict]:
     return [json.loads(line) for line in (splits / f"{split}.jsonl").read_text().splitlines()]
 
 
+def read_training_split(splits: Path, split: str) -> list[dict]:
+    """The records of ``split``; raises unless it is one of ``TRAINING_SPLITS``."""
+    if split not in TRAINING_SPLITS:
+        raise ValueError(f"split {split!r} cannot give SFT rows; use one of {TRAINING_SPLITS}")
+    return _read_split(splits, split)
+
+
 def select_records(records: list[dict], per_family: int | None, limit: int | None, seed: int) -> list[dict]:
     """A seeded shuffle of ``records``, at most ``per_family`` of each family, then the first ``limit``."""
     shuffled = list(records)
@@ -710,6 +874,12 @@ def main() -> None:
     parser.add_argument("--splits", type=Path, required=True, help="directory written by splits.py")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--mode", default="derivation", choices=MODES)
+    parser.add_argument(
+        "--split",
+        default=TRAINING_SPLITS[0],
+        choices=TRAINING_SPLITS,
+        help="the split the rows come from; train-arch adds a network section to each derivation",
+    )
     parser.add_argument(
         "--compose-steps", default=COMPOSE_STEPS[0], choices=COMPOSE_STEPS, help="how compose Step 3 is written"
     )
@@ -749,7 +919,7 @@ def main() -> None:
     parser.add_argument("--allow-ood", action="store_true", help="derive held-out families too; never used for SFT")
     args = parser.parse_args()
 
-    records = select_records(_read_split(args.splits, "train"), args.per_family, args.limit, args.seed)
+    records = select_records(read_training_split(args.splits, args.split), args.per_family, args.limit, args.seed)
     records = build_swapped_records(records, args.swap_and_not_fraction, args.compose_steps)
     if not 0.0 <= args.symbol_fraction <= 1.0:
         parser.error("--symbol-fraction must be in [0, 1]")
@@ -767,7 +937,7 @@ def main() -> None:
         )
         for record, symbols in zip(records, picks, strict=True)
     ]
-    other_prompts = read_other_prompts(args.splits, "train")
+    other_prompts = read_other_prompts(args.splits, args.split)
     reject_overlap(rows, other_prompts)
     args.out.write_text("".join(json.dumps(row) + "\n" for row in rows))
     counts = {}
