@@ -1,0 +1,69 @@
+# #108's gpt-oss round: weight-programming-gptoss-20b-lora-rft.yaml unchanged except for the rows and output_dir.
+# The rows are round 1's 3,888 (train-rft-round1.jsonl, sha256 2404e811...) followed by 2,139 from
+# `evaluate --split train-arch --keep-special-tokens` on the round 1 soup, then `rejection_rows --split train-arch`
+# (6,027 rows, sha256 73b556f9...). A separate file because `--dataset` can't be overridden on the command line.
+#   modal run scripts/environments/weight_programming/modal_train.py::run_sft --gpu B200 --config <this file> \
+#     --run-name <name> --data <local>/train-rft-gen.jsonl --overrides "--seed=<seed>"
+
+# --- Model ---
+model_name_or_path: unsloth/gpt-oss-20b-BF16
+# An adapter run accepts only live frozen sinks; FA4 on Blackwell carries them without the full score matrix.
+reset_sinks: false
+attn_implementation: flash_attention_4
+chat_template: jinja-templates/gpt-oss/gpt-oss-harmony.jinja
+force_chat_template: true
+assistant_message_template: <|start|>assistant
+
+# --- Dataset ---
+dataset:
+- /mnt/halo/data/train-rft-gen.jsonl
+conversation_field: messages
+
+# --- Parallelism (one GPU) ---
+expert_parallel_size: 1
+
+# --- LoRA (attention + experts; expert projections peel to grouped LoRA, the router stays frozen) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 8
+num_train_epochs: 1.0
+bf16: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true  # a MoE runs reentrant checkpointing
+moe_balancing: none
+learning_rate: 5.0e-05  # the model's own samples sit close to it; half the derivation recipe's rate
+lr_scheduler_type: cosine
+warmup_steps: 6
+seed: 42
+
+# --- Sequence Length & Packing ---
+max_length: 12288  # prompt plus rejection_rows' 32k-character cap on analysis + final
+packing: false
+
+# --- Output ---
+output_dir: checkpoints/sft-weight-programming-gptoss-20b-lora-rft-gen
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 50
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 0
