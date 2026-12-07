@@ -1,0 +1,45 @@
+split       pass@1  verified  parse fails  per-sample
+val          0.959     0.986           10  [0.9557, 0.9574, 0.9638]
+test-id      0.971     0.996            1  [0.977, 0.9739, 0.9617]
+test-ood     0.771     0.812           23  [0.7532, 0.779, 0.7805]
+
+val by axis: pass@1 / verified best-of-n reward
+  count-14                 0.975   1.000  n=162
+  kernel-4                 0.994   1.000  n=147
+  larger-image             0.942   0.992  n=198
+  unseen-color-pair        0.938   0.982  n=126
+  unseen-motif             0.908   0.935  n=138
+  unseen-threshold         1.000   1.000  n=129
+
+val by family: pass@1 / verified best-of-n reward
+  color                    0.946   0.986  n=162
+  compose                  0.960   1.000  n=90
+  count                    0.986   1.000  n=291
+  line                     0.973   1.000  n=180
+  motif                    0.911   0.940  n=177
+
+test-id by axis: pass@1 / verified best-of-n reward
+  in-distribution          0.971   0.996  n=1500
+
+test-id by family: pass@1 / verified best-of-n reward
+  color                    0.983   1.000  n=228
+  compose                  0.931   0.990  n=525
+  count                    1.000   1.000  n=153
+  line                     1.000   1.000  n=204
+  motif                    0.991   0.996  n=390
+
+test-ood by axis: pass@1 / verified best-of-n reward
+  count-16                 0.948   0.987  n=282
+  dark-motif               0.188   0.274  n=297
+  held-out-motif           0.974   0.979  n=291
+  kernel-5                 0.950   0.979  n=264
+  paraphrase               0.868   0.912  n=309
+  xor                      0.734   0.776  n=357
+
+test-ood by family: pass@1 / verified best-of-n reward
+  color                    0.974   1.000  n=39
+  compose                  0.771   0.821  n=456
+  count                    0.938   0.984  n=321
+  dark_motif               0.188   0.274  n=297
+  line                     0.956   0.982  n=300
+  motif                    0.916   0.922  n=387

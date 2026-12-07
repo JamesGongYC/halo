@@ -1,0 +1,16 @@
+split       pass@1  verified  parse fails  per-sample
+fresh-ood    0.763     0.874           60  [0.7828, 0.7423, 0.7644]
+
+fresh-ood by axis: pass@1 / verified best-of-n reward
+  count-20                 0.849   0.948  n=174
+  fresh-wording            0.963   0.967  n=165
+  kernel-7                 0.813   0.924  n=195
+  nor                      0.449   0.662  n=195
+  xnor                     0.784   0.895  n=171
+
+fresh-ood by family: pass@1 / verified best-of-n reward
+  color                    0.955   1.000  n=30
+  compose                  0.648   0.789  n=423
+  count                    0.861   0.952  n=189
+  line                     0.831   0.931  n=216
+  motif                    1.000   1.000  n=42
