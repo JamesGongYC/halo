@@ -6,6 +6,7 @@ import hashlib
 import itertools
 import json
 import re
+import sys
 from dataclasses import replace
 
 import numpy as np
@@ -26,14 +27,16 @@ from scripts.environments.weight_programming.derivations import (
     build_row,
     build_swapped_records,
     format_weights,
+    main,
     parse_kernel_blocks,
     pick_symbols,
+    read_training_split,
     reject_overlap,
     select_records,
     swap_and_not,
     verify_kernel_blocks,
 )
-from scripts.environments.weight_programming.splits import build_split
+from scripts.environments.weight_programming.splits import ARCH_VARIANTS, build_split
 from scripts.environments.weight_programming.tasks import (
     COMPOSE_OPS,
     OP_TEXT,
@@ -668,6 +671,96 @@ def test_an_unknown_line_steps_is_refused(by_family):
 def test_the_fresh_ood_rules_are_held_out_of_derivations(op):
     with pytest.raises(ValueError, match="held out"):
         build_row(_compose_record(op), "derivation", compose_steps="truth-table")
+
+
+@pytest.fixture(scope="module")
+def train_arch_records() -> dict[str, list[dict]]:
+    records = build_split("train-arch", count=150)
+    return {axis: [r for r in records if r["axis"] == axis] for axis in ARCH_VARIANTS["train-arch"]}
+
+
+_SPARE_PARTS = {
+    "line-avg-pool": ["no part of it is spare", "Average pool divides the sum over the 100 positions by 100"],
+    "motif-wide": [
+        "conv channel 1 and hidden unit 2 are spare",
+        "Spare conv channel 1: every weight in conv_w[1] and the bias conv_b[1] is 0",
+        "Unit 2 is spare: hid_w row [0, 0], hid_b 0, and its out_w column is 0.",
+    ],
+    "count-hidden": [
+        "hidden unit 2 is spare",
+        "Hidden layer: unit 1 copies f: hid_w row [1], hid_b 0",
+        "Unit 2 is spare: hid_w row [0], hid_b 0",
+    ],
+    "color-3-class": ["3 logits", "Class 1 logit = 0 (out_w row 1 = [0, 0]", "On a tie both are -0.5"],
+}
+
+
+@pytest.mark.parametrize("axis", ARCH_VARIANTS["train-arch"])
+def test_a_train_arch_row_scores_full_reward_and_names_what_the_network_changes(train_arch_records, axis):
+    assert train_arch_records[axis]
+    for record in train_arch_records[axis]:
+        text = build_row(record, "derivation", compose_steps="truth-table")["messages"][2]["content"]
+        assert text.startswith("Network: the prompt gives ")
+        for part in _SPARE_PARTS.get(axis, []):
+            assert part in text
+        if axis == "compose-spare-hidden" and json.loads(record["task"])["params"]["op"] in ("and", "and_not"):
+            assert "hidden unit 2 and hidden unit 3 are spare" in text
+            assert text.count("is unused: hid_w row [0, 0], hid_b 0.") == 2
+
+
+def test_the_spare_conv_block_of_a_wide_network_is_written_all_zero_and_labelled(train_arch_records):
+    record = train_arch_records["motif-wide"][0]
+    row = build_row(record, "derivation")
+    text = row["messages"][2]["content"]
+    blocks = parse_kernel_blocks(text)
+    assert [(o, c) for o, c, _ in blocks] == [(0, 0), (1, 0)]
+    assert not np.any(blocks[1][2]) and np.any(blocks[0][2])
+    assert "conv_w[1][0]: output channel 1 (spare, all 0), input channel 0:" in text
+    assert "(pattern" not in text
+
+
+def test_an_average_pool_scales_the_readout_by_the_position_count(train_arch_records):
+    record = train_arch_records["line-avg-pool"][0]
+    _, weights = build_derivation(TaskSpec.from_json(record["task"]), record["id"])
+    assert weights["out_w"] == [[0.0], [100.0]]
+    assert "Readout: multiply the readout weight by 100, so out_w row 1 = [100]" in _assistant(record)
+
+
+def test_standard_networks_carry_no_network_section(by_family, train_records):
+    for record in [*by_family.values(), *train_records]:
+        assert "Network:" not in _assistant(record)
+
+
+@pytest.mark.parametrize("split", ["val-arch", "fresh-arch", "fresh-arch-2"])
+def test_the_network_section_derives_every_other_changed_network_too(split):
+    for record in build_split(split, count=40):
+        build_row(record, "derivation", True, compose_steps="truth-table")
+
+
+@pytest.mark.parametrize(
+    "split", ["val", "test-id", "test-ood", "fresh-ood", "fresh-arch", "val-arch", "fresh-arch-2"]
+)
+def test_no_split_but_the_training_ones_gives_rows(split, tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="cannot give SFT rows"):
+        read_training_split(tmp_path, split)
+    argv = ["derivations", "--splits", str(tmp_path), "--out", str(tmp_path / "x.jsonl"), "--split", split]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit):
+        main()
+    assert not (tmp_path / "x.jsonl").exists()
+
+
+def test_the_cli_writes_train_arch_rows_and_checks_them_against_the_other_splits(tmp_path, monkeypatch):
+    records = build_split("train-arch", count=12)
+    (tmp_path / "train-arch.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    (tmp_path / "train.jsonl").write_text(json.dumps(build_split("train", count=1)[0]) + "\n")
+    out = tmp_path / "rows.jsonl"
+    argv = ["derivations", "--splits", str(tmp_path), "--out", str(out), "--split", "train-arch"]
+    monkeypatch.setattr(sys, "argv", argv)
+    main()
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+    assert sorted(r["id"] for r in rows) == sorted(r["id"] for r in records)
+    assert all(r["messages"][2]["content"].startswith("Network:") for r in rows)
 
 
 if __name__ == "__main__":
