@@ -125,6 +125,8 @@ result:
     - {label: "fresh-arch-2 count-4-class (four output logits), the submitted checkpoint", baseline: null, value: 0.680}
     - {label: "fresh-arch-2 dark-motif-avg-pool, the submitted checkpoint", baseline: null, value: 0.565}
     - {label: "fresh-arch-2 motif-wider (three channels, four hidden units), the submitted checkpoint", baseline: null, value: 0.507}
+    - {label: "GSM8K-200 accuracy, the submitted checkpoint", baseline: 0.967, value: 0.970}
+    - {label: "MMLU-200 accuracy, the submitted checkpoint", baseline: 0.857, value: 0.853}
     - {label: "test-ood reward, round 1 soup (submitted before #108)", baseline: 0.552, value: 0.593}
     - {label: "test-id reward, round 1 soup", baseline: 0.586, value: 0.635}
     - {label: "test-ood reward, round 1 seeds 42, 1, 2, mean", baseline: 0.552, value: 0.606}
@@ -275,8 +277,8 @@ limitations: >-     # free form: where it does not help, what it costs, what you
   against 0.635), gaps the size of the seed spread. Seed 42 alone scored higher on val-arch (0.749) than the soup.
   Xor and the compose family barely move (xor 0.345 to 0.368, compose 0.378 to 0.389 on test-ood): the base model
   rarely solves compose tasks, so its own correct answers hold few. Answers get longer, and more reach the
-  16,384-token limit (123 to 198 of 1,800 on test-ood), where they score nothing. The GSM8K/MMLU forgetting points are
-  round 1's soup's (both within 0.011 of the base); the submitted soup's run is pending. Round 1's rows do not
+  16,384-token limit (123 to 198 of 1,800 on test-ood), where they score nothing. General ability holds: the submitted
+  soup scores 0.970 on GSM8K-200 and 0.853 on MMLU-200, against the base's 0.967 and 0.857. Round 1's rows do not
   transfer: Qwen3-4B trained on them scores 0.279 on test-ood. Only one base model was trained.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.

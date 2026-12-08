@@ -86,6 +86,8 @@ motif with three channels and four hidden units, and a dark motif behind an aver
 | fresh-arch-2 count-4-class (four output logits), the submitted checkpoint | - | 0.680 |
 | fresh-arch-2 dark-motif-avg-pool, the submitted checkpoint | - | 0.565 |
 | fresh-arch-2 motif-wider (three channels, four hidden units), the submitted checkpoint | - | 0.507 |
+| GSM8K-200 accuracy, the submitted checkpoint | 0.967 | 0.970 |
+| MMLU-200 accuracy, the submitted checkpoint | 0.857 | 0.853 |
 | test-ood reward, round 1 soup (submitted before #108) | 0.552 | 0.593 |
 | test-id reward, round 1 soup | 0.586 | 0.635 |
 | test-ood reward, round 1 seeds 42, 1, 2, mean | 0.552 | 0.606 |
@@ -163,9 +165,9 @@ higher on val-arch than the soup.
 
 Xor and the compose family barely move: xor from 0.345 to 0.368, compose from 0.378 to 0.389 on test-ood. The base
 model rarely solves compose tasks, so its own correct answers hold few. Answers get longer, and more reach the
-16,384-token limit, where they score nothing: 123 to 198 of 1,800 on test-ood. The GSM8K/MMLU points are round 1's
-soup's, within 0.011 of the base; the submitted soup's run is pending. Round 1's rows do not transfer: Qwen3-4B
-trained on them scores 0.279 on test-ood. Only one base model was trained.
+16,384-token limit, where they score nothing: 123 to 198 of 1,800 on test-ood. General ability holds: the submitted soup
+scores 0.970 on GSM8K-200 and 0.853 on MMLU-200, against the base's 0.967 and 0.857. Round 1's rows do not
+transfer: Qwen3-4B trained on them scores 0.279 on test-ood. Only one base model was trained.
 
 ## Acknowledgment
 
