@@ -1,0 +1,27 @@
+{
+  "model": "/mnt/halo/runs/gptoss-gen-soup/merged",
+  "benchmarks": {
+    "gsm8k": {
+      "questions": 200,
+      "samples": 3,
+      "accuracy": 0.97,
+      "accuracy_per_sample": [
+        0.965,
+        0.975,
+        0.97
+      ],
+      "no_final_answer_rate": 0.0017
+    },
+    "mmlu": {
+      "questions": 200,
+      "samples": 3,
+      "accuracy": 0.8533,
+      "accuracy_per_sample": [
+        0.86,
+        0.84,
+        0.86
+      ],
+      "no_final_answer_rate": 0.0183
+    }
+  }
+}
