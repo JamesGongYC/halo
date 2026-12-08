@@ -1,0 +1,10 @@
+{
+  "soup_of": [
+    "/mnt/halo/runs/wp-sft-v12-own-arch-seed1/merged",
+    "/mnt/halo/runs/wp-sft-v12-own-arch-seed42/merged",
+    "/mnt/halo/runs/wp-sft-v12-own-arch-seed2/merged"
+  ],
+  "method": "elementwise mean in fp32",
+  "averaged": 398,
+  "copied": 0
+}

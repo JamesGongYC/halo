@@ -75,6 +75,35 @@ def test_inkling_rows_carry_the_thinking_where_its_template_reads_it():
     assert assistant == {"role": "assistant", "content": _oracle(record), "reasoning_content": "reason"}
 
 
+def test_a_plain_row_is_the_stripped_response_with_no_reasoning_key():
+    record = build_split("train", 1)[0]
+    samples = [{record["id"]: f"\n  {_oracle(record)}  \n"}]
+    rows, skipped = rejection_rows.build_rejection_rows(
+        [record], samples, 1, 10**6, turn_format=rejection_rows.TURN_FORMATS["plain"]
+    )
+    assert rows[0]["messages"][-1] == {"role": "assistant", "content": _oracle(record)}
+    assert skipped == {"unsplit": 0, "wrong": 0, "too_long": 0}
+
+
+def test_plain_skips_a_wrong_answer_and_counts_an_empty_one_unsplit():
+    record = build_split("train", 1)[0]
+    samples = [{record["id"]: WRONG}, {record["id"]: " \n "}, {record["id"]: ""}]
+    rows, skipped = rejection_rows.build_rejection_rows(
+        [record], samples, 1, 10**6, turn_format=rejection_rows.TURN_FORMATS["plain"]
+    )
+    assert rows == []
+    assert skipped == {"unsplit": 2, "wrong": 1, "too_long": 0}
+
+
+def test_plain_applies_max_chars_to_the_answer():
+    record = build_split("train", 1)[0]
+    samples = [{record["id"]: _oracle(record)}]
+    rows, skipped = rejection_rows.build_rejection_rows(
+        [record], samples, 1, len(_oracle(record)) - 1, turn_format=rejection_rows.TURN_FORMATS["plain"]
+    )
+    assert rows == [] and skipped["too_long"] == 1
+
+
 def test_rows_keep_the_first_correct_samples_and_count_each_skip():
     records = build_split("train", 3)
     first, second, third = records
