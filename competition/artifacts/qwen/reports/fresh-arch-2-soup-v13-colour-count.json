@@ -1,0 +1,107 @@
+{
+  "fresh-arch-2": {
+    "prompts": 240,
+    "samples": 3,
+    "pass_at_1": 0.2039,
+    "pass_at_1_per_sample": [
+      0.1898,
+      0.21,
+      0.2118
+    ],
+    "parse_failures": 218,
+    "overall": {
+      "n": 720,
+      "reward": 0.2039,
+      "accuracy": 0.5252,
+      "parse_failures": 218
+    },
+    "by_axis": {
+      "count-4-class": {
+        "n": 246,
+        "reward": 0.0194,
+        "accuracy": 0.2303,
+        "parse_failures": 31
+      },
+      "dark-motif-avg-pool": {
+        "n": 216,
+        "reward": 0.3844,
+        "accuracy": 0.6904,
+        "parse_failures": 0
+      },
+      "motif-wider": {
+        "n": 258,
+        "reward": 0.2287,
+        "accuracy": 0.9155,
+        "parse_failures": 187
+      }
+    },
+    "by_family": {
+      "count4": {
+        "n": 246,
+        "reward": 0.0194,
+        "accuracy": 0.2303,
+        "parse_failures": 31
+      },
+      "dark_motif": {
+        "n": 216,
+        "reward": 0.3844,
+        "accuracy": 0.6904,
+        "parse_failures": 0
+      },
+      "motif": {
+        "n": 258,
+        "reward": 0.2287,
+        "accuracy": 0.9155,
+        "parse_failures": 187
+      }
+    },
+    "verified_best_of_n": {
+      "overall": {
+        "n": 240,
+        "reward": 0.3256,
+        "accuracy": 0.6132,
+        "parse_failures": 52
+      },
+      "by_axis": {
+        "count-4-class": {
+          "n": 82,
+          "reward": 0.04,
+          "accuracy": 0.2777,
+          "parse_failures": 10
+        },
+        "dark-motif-avg-pool": {
+          "n": 72,
+          "reward": 0.5257,
+          "accuracy": 0.761,
+          "parse_failures": 0
+        },
+        "motif-wider": {
+          "n": 86,
+          "reward": 0.4302,
+          "accuracy": 0.9205,
+          "parse_failures": 42
+        }
+      },
+      "by_family": {
+        "count4": {
+          "n": 82,
+          "reward": 0.04,
+          "accuracy": 0.2777,
+          "parse_failures": 10
+        },
+        "dark_motif": {
+          "n": 72,
+          "reward": 0.5257,
+          "accuracy": 0.761,
+          "parse_failures": 0
+        },
+        "motif": {
+          "n": 86,
+          "reward": 0.4302,
+          "accuracy": 0.9205,
+          "parse_failures": 42
+        }
+      }
+    }
+  }
+}
