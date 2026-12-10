@@ -38,7 +38,7 @@ FILTER_STEPS = ("cells", "rows")
 LINE_STEPS = ("rule", "rows")
 COLOR_STEPS = ("plain", "unused", "roles")
 # The only splits SFT rows may come from: every other split is for selection or scoring.
-TRAINING_SPLITS = ("train", "train-arch")
+TRAINING_SPLITS = ("train", "train-arch", "train-color-count")
 HELD_OUT_FAMILIES = ("dark_motif",)
 HELD_OUT_OPS = ("xor", "nor", "xnor")
 SYMBOL_FAMILIES = ("line", "motif", "count", "compose")
@@ -646,6 +646,39 @@ def build_swapped_records(records: list[dict], fraction: float, compose_steps: s
     return [swap_and_not(record, fraction) for record in records]
 
 
+def _color_count(spec: TaskSpec, rng: random.Random, color_steps: str, weights: dict, changed: bool) -> list[str]:
+    c, n = spec.params["c"], spec.params["n"]
+    ic = COLORS.index(c)
+    unused = []
+    if color_steps != "plain":
+        (o1, i1), (o2, i2) = [(name, i) for i, name in enumerate(COLORS) if name != c]
+        unused = [
+            f"The other colours, {o1} and {o2}, are channels {i1} and {i2}. The count does not read them, so every weight on channels {i1} and {i2} is 0."
+        ]
+    k, mid = spec.arch.kernel, spec.arch.kernel // 2
+    positions = spec.arch.conv_positions
+    feature = _readers(spec, ["f"])[0]
+    lines = _network_lines(spec, 1, 1, f"the {c} count") if changed else []
+    lines += [
+        f"Step 1: read each pixel's {c} channel through the centre tap.",
+        _positions_line(spec),
+        f"Input channels are red 0, green 1, blue 2. The counted colour, {c}, is channel {ic}.",
+        *unused,
+        f"conv_w[0][{ic}][{mid}][{mid}] = 1. Every other conv weight and the conv bias are 0.",
+        f"On a {c} pixel the output is 1, and ReLU keeps it. On an empty pixel or a pixel of another colour it is 0.",
+        f"Each lit pixel is the centre of one window and no other, because the empty border ring is {k - 1} pixels wide. So the conv outputs sum to the {c} count.",
+        "Step 2: average pool and readout.",
+        f"Average pool over {positions} positions gives f = count_{c}/{positions}.",
+        *_hidden_lines(spec, ["f"], weights),
+        _say(
+            rng,
+            f"Class 1 logit = {positions}*{feature} + 0 = count_{c}. Class 0 logit = {n} + 0.5 = {n + 0.5}. Class 1 wins iff count_{c} > {n + 0.5}, which for whole numbers means count_{c} > {n}.",
+            f"Set out_w row 1 = {_format_tensor(weights['out_w'][1], 0)}, so class 1 logit = {positions}*{feature} = count_{c}. Set out_b[0] = {n} + 0.5 = {n + 0.5} for class 0. Class 1 wins iff count_{c} > {n}.",
+        ),
+    ]
+    return lines
+
+
 def reject_held_out(spec: TaskSpec) -> None:
     if spec.family in HELD_OUT_FAMILIES or spec.params.get("op") in HELD_OUT_OPS:
         raise ValueError(
@@ -657,6 +690,8 @@ def _channel_label(spec: TaskSpec, channel: int, name_roles: bool) -> str:
     colour = COLORS[channel]
     if not name_roles:
         return colour
+    if spec.family == "color_count":
+        return f"{colour}, counted" if spec.params["c"] == colour else f"{colour}, not counted, all 0"
     for role in ("a", "b"):
         if spec.params[role] == colour:
             return f"{colour}, counted as {role}"
@@ -754,6 +789,8 @@ def build_derivation(
         lines = _count_bins(spec, weights, changed)
     elif spec.family in ("color", "color3"):
         lines = _color(spec, rng, color_steps, weights, changed)
+    elif spec.family == "color_count":
+        lines = _color_count(spec, rng, color_steps, weights, changed)
     elif spec.family == "compose":
         used = (
             len(_truth_table_units(spec.params["op"], spec.arch.hidden))

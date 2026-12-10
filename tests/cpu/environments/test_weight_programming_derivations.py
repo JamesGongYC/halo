@@ -765,3 +765,30 @@ def test_the_cli_writes_train_arch_rows_and_checks_them_against_the_other_splits
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def _color_count_record(colour: str) -> dict:
+    record = next(r for r in build_split("train-color-count", count=20) if r["family"] == "color_count")
+    spec = TaskSpec.from_json(record["task"])
+    return {**record, "task": replace(spec, params={**spec.params, "c": colour}).to_json()}
+
+
+@pytest.mark.parametrize("colour", ["red", "green", "blue"])
+def test_a_colour_count_row_names_and_zeroes_every_uncounted_channel(colour):
+    answer = build_row(_color_count_record(colour), "derivation", color_steps="roles")["messages"][2]["content"]
+    blocks = _blocks_by_header(answer)
+    assert {c: role for (_, c), (role, _) in blocks.items()} == {
+        c: f"{name}, counted" if name == colour else f"{name}, not counted, all 0"
+        for c, name in enumerate(("red", "green", "blue"))
+    }
+    for (_, c), (_, kernel) in blocks.items():
+        assert any(v != 0 for row in kernel for v in row) == (c == ("red", "green", "blue").index(colour))
+    plain = build_row(_color_count_record(colour), "derivation")["messages"][2]["content"]
+    assert "counted" not in plain.split("Weights as they appear in the JSON:")[1]
+    assert "The other colours" not in plain and "The other colours" in answer
+
+
+def test_colour_count_rows_come_from_their_training_split(tmp_path):
+    records = build_split("train-color-count", count=3)
+    (tmp_path / "train-color-count.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert read_training_split(tmp_path, "train-color-count") == records

@@ -14,11 +14,13 @@ from scripts.environments.weight_programming.splits import (
     BASE_SPLITS,
     FRESH_ARCH_AXES,
     FRESH_AXES,
+    FRESH_CHECK_AXES,
     FRESH_OPS,
     FRESH_TEMPLATE,
     MANIFEST_PATH,
     OOD_AXES,
     SPLITS,
+    VAL_COLOR_PAIRS,
     build_split,
     find_leaks,
     network_split,
@@ -26,6 +28,7 @@ from scripts.environments.weight_programming.splits import (
     write_splits,
 )
 from scripts.environments.weight_programming.tasks import (
+    COLORS,
     FAMILIES,
     OP_TEXT,
     Symbols,
@@ -463,3 +466,46 @@ def test_three_class_prompt_states_three_logits_and_the_tie_rule():
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def _color_count_image(spec: TaskSpec, counted: int, others: int) -> np.ndarray:
+    image = np.zeros((3, spec.arch.size, spec.arch.size))
+    border, c = spec.arch.kernel - 1, COLORS.index(spec.params["c"])
+    cells = [(border + i // 8, border + i % 8) for i in range(counted + 2 * others)]
+    channels = [c] * counted + [ch for ch in range(3) if ch != c for _ in range(others)]
+    for (row, col), channel in zip(cells, channels, strict=True):
+        image[channel, row, col] = 1.0
+    return image
+
+
+@pytest.mark.parametrize("colour", COLORS)
+def test_a_colour_count_reads_only_its_colour(colour):
+    base = next(s for s in _tasks("train-color-count", 20) if s.params["n"] >= 4)
+    spec = replace(base, params={**base.params, "c": colour})
+    n = spec.params["n"]
+    weights = build_oracle_weights(spec)
+    for counted, others, label in ((n, n + 4, 0), (n + 1, 0, 1), (0, n + 4, 0)):
+        image = _color_count_image(spec, counted, others)
+        assert label_image(spec, image) == label
+        assert int(np.argmax(forward(validate_weights(weights, spec.arch), spec.arch, image[None])[0])) == label
+    assert [any(v for row in weights["conv_w"][0][ch] for v in row) for ch in range(3)] == [
+        name == colour for name in COLORS
+    ]
+
+
+def test_train_color_count_makes_every_colour_the_counted_one_and_compares_no_pair():
+    records = build_split("train-color-count", count=120)
+    specs = [TaskSpec.from_json(r["task"]) for r in records]
+    assert {s.family for s in specs} == {"color_count"}
+    assert {s.params["c"] for s in specs} == set(COLORS)
+    assert all(set(s.params) == {"c", "n"} and network_split(s) == "standard" for s in specs)
+
+
+def test_fresh_check_draws_only_dark_motifs_and_unseen_colour_pairs():
+    specs = _tasks("fresh-check", 80)
+    assert {s.axis for s in specs} == set(FRESH_CHECK_AXES)
+    for spec in specs:
+        if spec.axis == "dark-motif":
+            assert spec.family == "dark_motif"
+        else:
+            assert spec.family == "color" and (spec.params["a"], spec.params["b"]) in VAL_COLOR_PAIRS

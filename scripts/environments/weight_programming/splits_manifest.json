@@ -27,6 +27,18 @@
     "records": 240,
     "sha256": "3fdbcfe6fa9e8dd1ba19f1eb7a968e29fa05e7a9d63931eedb6e5001d8429cd8"
   },
+  "fresh-check": {
+    "axes": {
+      "dark-motif": 146,
+      "unseen-color-pair": 94
+    },
+    "families": {
+      "color": 94,
+      "dark_motif": 146
+    },
+    "records": 240,
+    "sha256": "ef1c5247845c982372f4368fa25703b38eefce5a8f188687035b297471152753"
+  },
   "fresh-ood": {
     "axes": {
       "count-20": 58,
@@ -110,6 +122,16 @@
     },
     "records": 6000,
     "sha256": "f22178029d9da93bffbebbf8442a589ad24b6a9a4840ebc12f48cc89c2d84113"
+  },
+  "train-color-count": {
+    "axes": {
+      "in-distribution": 1200
+    },
+    "families": {
+      "color_count": 1200
+    },
+    "records": 1200,
+    "sha256": "888060654077e9568d3daa8f8adae9bc633f8c3c704022f0243e40b648125bbb"
   },
   "val": {
     "axes": {
