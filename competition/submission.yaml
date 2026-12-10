@@ -37,20 +37,21 @@ title: "Qwen3-4B writes the weights of a tiny CNN from a task description"
 description: >-
   Weight-space programming: the model reads a visual detection task in words, plus a few example images drawn as
   character grids, and writes the literal weights of a tiny CNN that solves it. The network is scored on hidden
-  images. We post-train Qwen3-4B-Instruct-2507 with Halo LoRA SFT on two kinds of rows. 12,000 are derivations that
-  a program writes, not a teacher model: each answer reads the grid legend, builds matched filters, counts and
-  readouts step by step, writes each boolean rule as its truth table and then one hidden unit per class-1 case,
-  lists every kernel as a labelled block and ends with the JSON. The other 3,074 are our previous submission's own
-  correct answers on train tasks that each ask for a changed network, such as average pooling or a spare channel: it
-  wrote 4 answers for each of 3,000 such tasks, and those that score 1.0, at most 2 per task, became rows. Every
-  training row scores reward 1.0. The submitted model averages the weights of three training seeds into one. On task
-  kinds held out of training the base model scores 0.002 and ours 0.842, against 0.42 for gradient descent on 64
-  labelled images. On fresh-ood, 300 tasks with rules, a kernel size, a count range and a wording no other split
-  holds, built after the choice and scored once, the base scores 0.001 and ours 0.895. On fresh-arch, 240 tasks of
-  the training kinds that ask for networks no training row wrote, it scores 0.564 (base 0.000), and on fresh-arch-2,
-  network changes no split trains, 0.153. The previous submission, the same recipe without the own answers, scores
-  0.832, 0.892, 0.438 and 0.076 on those four. The task kit, the data generators, the soup, the eval and the Modal
-  launchers are in scripts/environments/weight_programming/.
+  images. We post-train Qwen3-4B-Instruct-2507 with Halo LoRA SFT on three kinds of rows. 12,000 are derivations
+  that a program writes, not a teacher model: each answer reads the grid legend, builds each motif's matched filter
+  row by row, counts and readouts step by step, writes each boolean rule as its truth table and then one hidden
+  unit per class-1 case, labels every kernel block with its role and ends with the JSON. 1,200 more are program
+  derivations of a one-colour count ("class 1 if more than 4 pixels are blue"), so that each colour, red included,
+  is sometimes a channel whose weights are all 0. The other 3,074 are an earlier submission's own correct answers on
+  train tasks that each ask for a changed network, such as average pooling or a spare channel. Every training row
+  scores reward 1.0. The submitted model averages the weights of three training seeds into one. On task kinds held
+  out of training the base model scores 0.002 and ours 0.879, against 0.42 for gradient descent on 64 labelled
+  images. On fresh-ood, 300 tasks with rules, a kernel size, a count range and a wording no other split holds, built
+  after the choice and scored once, the base scores 0.001 and ours 0.869. On fresh-arch, 240 tasks of the training
+  kinds that ask for networks no training row wrote, it scores 0.623 (base 0.000), and on fresh-arch-2, network
+  changes no split trains, 0.204. The previous submission, without the row-by-row filters and the colour counts,
+  scores 0.842, 0.895, 0.564 and 0.153 on those four. The task kit, the data generators, the soup, the eval and the
+  Modal launchers are in scripts/environments/weight_programming/.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -87,55 +88,92 @@ result:
   metric: "test-ood reward of the written CNN on hidden images, on task kinds held out of training"  # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "max(0, (accuracy - chance) / (1 - chance)), 0 to 1"
   baseline: 0.002    # headline number WITHOUT your change (base commit, or the base model)
-  value: 0.842       # the same WITH it
+  value: 0.879       # the same WITH it
   repeats: 3     # how many times you measured each side. At least 3.
   seed: 1
-  conditions: "value is one model, the soup: the elementwise mean of the weights of training seeds 1, 42 and 2 (soup.py); result.seed is the soup's first model, whose config and tokenizer files soup.py keeps. The rule to submit it in place of the v5 soup, fixed in issue #118 before any of its seeds trained, needed the soup's val-arch above the v5 soup's 0.283 and its val at least 0.9662; it scored 0.359 and 0.974. The seeds were scored on val and val-arch only. repeats counts the 3 samples per task. Each eval: the 600 test-ood tasks splits.py builds, checked against splits_manifest.json; 3 samples per task, temperature 0.7, top-p 0.95, at most 4,096 new tokens, sampling seed 0; vLLM 0.32.0 in public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0 on 1x H100. val-arch is the 300 tasks splits.py builds with seed 7000. The fresh-ood points use the 300 tasks splits.py builds as fresh-ood (seed 5000, pinned in splits_manifest.json) with the same settings; it was built after the choice, each model was scored on it once, and it chose nothing. The fresh-arch and fresh-arch-2 points use the 240 tasks splits.py builds as each (seeds 6000 and 9000, pinned in splits_manifest.json), with the same settings and the same rule. Points naming the v5 soup are the previous submission. Points marked not submitted are candidates that missed the rule fixed before their eval; all of them are held-out-informed"    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "value is one model, the soup: the elementwise mean of the weights of training seeds 1, 42 and 2 (soup.py); result.seed is the soup's first model, whose config and tokenizer files soup.py keeps. The rule to submit it in place of the v12 soup, fixed in issue #124 before any of its seeds trained, needed the soup's val at least 0.9662 and its val-arch at least 0.320, the low end of the v12 soup's 95% interval; it scored 0.980 and 0.462. Its seeds were not scored. repeats counts the 3 samples per task. Each eval: the 600 test-ood tasks splits.py builds, checked against splits_manifest.json; 3 samples per task, temperature 0.7, top-p 0.95, at most 4,096 new tokens, sampling seed 0; vLLM 0.32.0 in public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0 on 1x H100. val-arch is the 300 tasks splits.py builds with seed 7000. fresh-check is the 240 tasks it builds with seed 11000, pinned in splits_manifest.json before training and scored once. The fresh-ood points use the 300 tasks splits.py builds as fresh-ood (seed 5000, pinned in splits_manifest.json) with the same settings; it was built after the choice, each model was scored on it once, and it chose nothing. The fresh-arch and fresh-arch-2 points use the 240 tasks splits.py builds as each (seeds 6000 and 9000, pinned in splits_manifest.json), with the same settings and the same rule. Points naming the v12 soup are the previous submission and those naming the v5 soup the one before. Points marked not submitted are candidates that missed the rule fixed before their eval; all of them are held-out-informed"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:           # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
-    - {label: "test-ood reward, the soup", baseline: 0.002, value: 0.842}
+    - {label: "test-ood reward, the soup", baseline: 0.002, value: 0.879}
     - {label: "test-id reward, the soup", baseline: 0.002, value: 1.0}
-    - {label: "test-ood, verified best-of-3 (pick by the visible examples), the soup", baseline: 0.003, value: 0.851}
-    - {label: "test-ood count-16, the soup", baseline: 0.008, value: 0.997}
+    - {label: "test-ood, verified best-of-3 (pick by the visible examples), the soup", baseline: 0.003, value: 0.908}
+    - {label: "test-ood count-16, the soup", baseline: 0.008, value: 0.999}
     - {label: "test-ood held-out motif, the soup", baseline: 0.0, value: 1.0}
-    - {label: "test-ood kernel-5, the soup", baseline: 0.0, value: 0.945}
-    - {label: "test-ood paraphrase, the soup", baseline: 0.004, value: 0.983}
-    - {label: "test-ood xor, the soup", baseline: 0.0, value: 1.0}
-    - {label: "test-ood dark motif, the soup", baseline: 0.0, value: 0.114}
-    - {label: "val reward, the soup", baseline: null, value: 0.974}
-    - {label: "val-arch reward (300 tasks of network changes no training row writes; the rule selects on it), the soup", baseline: null, value: 0.359}
-    - {label: "val-arch color-hidden (a hidden layer of two for colour), the soup", baseline: null, value: 0.381}
-    - {label: "val-arch dark-motif-wide (two channels and two hidden units for a dark motif), the soup", baseline: null, value: 0.076}
-    - {label: "val-arch line-three-channel (three conv channels for a line), the soup", baseline: null, value: 0.711}
-    - {label: "val reward, seed 1 of the soup", baseline: null, value: 0.981}
-    - {label: "val-arch reward, seed 1 of the soup", baseline: null, value: 0.458}
-    - {label: "val reward, seed 42 of the soup", baseline: null, value: 0.975}
-    - {label: "val-arch reward, seed 42 of the soup", baseline: null, value: 0.368}
-    - {label: "val reward, seed 2 of the soup", baseline: null, value: 0.932}
-    - {label: "val-arch reward, seed 2 of the soup", baseline: null, value: 0.262}
-    - {label: "val reward, mean of the soup's 3 seeds", baseline: null, value: 0.963}
-    - {label: "val-arch reward, mean of the soup's 3 seeds", baseline: null, value: 0.362}
-    - {label: "GSM8K-200 accuracy, forgetting check (the soup)", baseline: 0.955, value: 0.867}
-    - {label: "MMLU-200 accuracy, forgetting check (the soup)", baseline: 0.778, value: 0.732}
-    - {label: "fresh-ood reward (300 tasks built after the choice, scored once), the soup", baseline: 0.001, value: 0.895}
-    - {label: "fresh-ood, verified best-of-3, the soup", baseline: 0.003, value: 0.908}
-    - {label: "fresh-ood nor, the soup", baseline: 0.0, value: 0.985}
-    - {label: "fresh-ood xnor, the soup", baseline: 0.0, value: 0.559}
-    - {label: "fresh-ood kernel-7, the soup", baseline: 0.0, value: 0.933}
-    - {label: "fresh-ood count-20, the soup", baseline: 0.006, value: 0.983}
-    - {label: "fresh-ood fifth wording, the soup", baseline: 0.0, value: 1.0}
-    - {label: "fresh-arch reward (240 tasks of the training kinds whose network changes, built after the choice, scored once), the soup", baseline: 0.0, value: 0.564}
-    - {label: "fresh-arch, verified best-of-3, the soup", baseline: 0.0, value: 0.629}
+    - {label: "test-ood kernel-5, the soup", baseline: 0.0, value: 0.928}
+    - {label: "test-ood paraphrase, the soup", baseline: 0.004, value: 0.976}
+    - {label: "test-ood xor, the soup", baseline: 0.0, value: 0.991}
+    - {label: "test-ood dark motif, the soup", baseline: 0.0, value: 0.371}
+    - {label: "val reward, the soup", baseline: null, value: 0.980}
+    - {label: "val kernel-4, the soup", baseline: null, value: 0.877}
+    - {label: "val unseen-color-pair (the green-blue pair no training row compares), the soup", baseline: null, value: 1.0}
+    - {label: "val-arch reward (300 tasks of network changes no training row writes; the rule selects on it), the soup", baseline: null, value: 0.462}
+    - {label: "val-arch color-hidden (a hidden layer of two for colour), the soup", baseline: null, value: 0.485}
+    - {label: "val-arch dark-motif-wide (two channels and two hidden units for a dark motif), the soup", baseline: null, value: 0.134}
+    - {label: "val-arch line-three-channel (three conv channels for a line), the soup", baseline: null, value: 0.874}
+    - {label: "fresh-check reward (240 dark-motif and unseen-colour-pair tasks no selection saw, built before training, scored once), the soup", baseline: null, value: 0.624}
+    - {label: "fresh-check unseen-color-pair (94 tasks), the soup", baseline: null, value: 1.0}
+    - {label: "fresh-check dark motif (146 tasks), the soup", baseline: null, value: 0.382}
+    - {label: "GSM8K-200 accuracy, forgetting check (the soup)", baseline: 0.955, value: 0.888}
+    - {label: "MMLU-200 accuracy, forgetting check (the soup)", baseline: 0.778, value: 0.760}
+    - {label: "fresh-ood reward (300 tasks built after the choice, scored once), the soup", baseline: 0.001, value: 0.869}
+    - {label: "fresh-ood, verified best-of-3, the soup", baseline: 0.003, value: 0.892}
+    - {label: "fresh-ood nor, the soup", baseline: 0.0, value: 0.925}
+    - {label: "fresh-ood xnor, the soup", baseline: 0.0, value: 0.583}
+    - {label: "fresh-ood kernel-7, the soup", baseline: 0.0, value: 0.932}
+    - {label: "fresh-ood count-20, the soup", baseline: 0.006, value: 0.969}
+    - {label: "fresh-ood fifth wording, the soup", baseline: 0.0, value: 0.921}
+    - {label: "fresh-arch reward (240 tasks of the training kinds whose network changes, built after the choice, scored once), the soup", baseline: 0.0, value: 0.623}
+    - {label: "fresh-arch, verified best-of-3, the soup", baseline: 0.0, value: 0.670}
     - {label: "fresh-arch motif-avg-pool (average pooling in place of max), the soup", baseline: 0.0, value: 1.0}
-    - {label: "fresh-arch line-wide (a spare conv channel and hidden unit), the soup", baseline: 0.0, value: 0.566}
-    - {label: "fresh-arch count-3-class (three output logits), the soup", baseline: 0.0, value: 0.024}
-    - {label: "fresh-arch-2 reward (240 tasks of network changes no other split has, built after the choice, scored once), the soup", baseline: null, value: 0.153}
-    - {label: "fresh-arch-2 count-4-class (four output logits), the soup", baseline: null, value: 0.027}
-    - {label: "fresh-arch-2 motif-wider (three channels and four hidden units), the soup", baseline: null, value: 0.289}
-    - {label: "fresh-arch-2 dark-motif-avg-pool (a dark motif under average pooling), the soup", baseline: null, value: 0.132}
+    - {label: "fresh-arch line-wide (a spare conv channel and hidden unit), the soup", baseline: 0.0, value: 0.770}
+    - {label: "fresh-arch count-3-class (three output logits), the soup", baseline: 0.0, value: 0.010}
+    - {label: "fresh-arch-2 reward (240 tasks of network changes no other split has, built after the choice, scored once), the soup", baseline: null, value: 0.204}
+    - {label: "fresh-arch-2 count-4-class (four output logits), the soup", baseline: null, value: 0.019}
+    - {label: "fresh-arch-2 motif-wider (three channels and four hidden units), the soup", baseline: null, value: 0.229}
+    - {label: "fresh-arch-2 dark-motif-avg-pool (a dark motif under average pooling), the soup", baseline: null, value: 0.384}
+    - {label: "test-ood reward, the v12 soup", baseline: 0.002, value: 0.842}
+    - {label: "test-id reward, the v12 soup", baseline: 0.002, value: 1.0}
+    - {label: "test-ood, verified best-of-3 (pick by the visible examples), the v12 soup", baseline: 0.003, value: 0.851}
+    - {label: "test-ood count-16, the v12 soup", baseline: 0.008, value: 0.997}
+    - {label: "test-ood held-out motif, the v12 soup", baseline: 0.0, value: 1.0}
+    - {label: "test-ood kernel-5, the v12 soup", baseline: 0.0, value: 0.945}
+    - {label: "test-ood paraphrase, the v12 soup", baseline: 0.004, value: 0.983}
+    - {label: "test-ood xor, the v12 soup", baseline: 0.0, value: 1.0}
+    - {label: "test-ood dark motif, the v12 soup", baseline: 0.0, value: 0.114}
+    - {label: "val reward, the v12 soup", baseline: null, value: 0.974}
+    - {label: "val-arch reward (300 tasks of network changes no training row writes; the rule selects on it), the v12 soup", baseline: null, value: 0.359}
+    - {label: "val-arch color-hidden (a hidden layer of two for colour), the v12 soup", baseline: null, value: 0.381}
+    - {label: "val-arch dark-motif-wide (two channels and two hidden units for a dark motif), the v12 soup", baseline: null, value: 0.076}
+    - {label: "val-arch line-three-channel (three conv channels for a line), the v12 soup", baseline: null, value: 0.711}
+    - {label: "val reward, seed 1 of the v12 soup", baseline: null, value: 0.981}
+    - {label: "val-arch reward, seed 1 of the v12 soup", baseline: null, value: 0.458}
+    - {label: "val reward, seed 42 of the v12 soup", baseline: null, value: 0.975}
+    - {label: "val-arch reward, seed 42 of the v12 soup", baseline: null, value: 0.368}
+    - {label: "val reward, seed 2 of the v12 soup", baseline: null, value: 0.932}
+    - {label: "val-arch reward, seed 2 of the v12 soup", baseline: null, value: 0.262}
+    - {label: "val reward, mean of the v12 soup's 3 seeds", baseline: null, value: 0.963}
+    - {label: "val-arch reward, mean of the v12 soup's 3 seeds", baseline: null, value: 0.362}
+    - {label: "GSM8K-200 accuracy, forgetting check (the v12 soup)", baseline: 0.955, value: 0.867}
+    - {label: "MMLU-200 accuracy, forgetting check (the v12 soup)", baseline: 0.778, value: 0.732}
+    - {label: "fresh-ood reward (300 tasks built after the choice, scored once), the v12 soup", baseline: 0.001, value: 0.895}
+    - {label: "fresh-ood, verified best-of-3, the v12 soup", baseline: 0.003, value: 0.908}
+    - {label: "fresh-ood nor, the v12 soup", baseline: 0.0, value: 0.985}
+    - {label: "fresh-ood xnor, the v12 soup", baseline: 0.0, value: 0.559}
+    - {label: "fresh-ood kernel-7, the v12 soup", baseline: 0.0, value: 0.933}
+    - {label: "fresh-ood count-20, the v12 soup", baseline: 0.006, value: 0.983}
+    - {label: "fresh-ood fifth wording, the v12 soup", baseline: 0.0, value: 1.0}
+    - {label: "fresh-arch reward (240 tasks of the training kinds whose network changes, built after the choice, scored once), the v12 soup", baseline: 0.0, value: 0.564}
+    - {label: "fresh-arch, verified best-of-3, the v12 soup", baseline: 0.0, value: 0.629}
+    - {label: "fresh-arch motif-avg-pool (average pooling in place of max), the v12 soup", baseline: 0.0, value: 1.0}
+    - {label: "fresh-arch line-wide (a spare conv channel and hidden unit), the v12 soup", baseline: 0.0, value: 0.566}
+    - {label: "fresh-arch count-3-class (three output logits), the v12 soup", baseline: 0.0, value: 0.024}
+    - {label: "fresh-arch-2 reward (240 tasks of network changes no other split has, built after the choice, scored once), the v12 soup", baseline: null, value: 0.153}
+    - {label: "fresh-arch-2 count-4-class (four output logits), the v12 soup", baseline: null, value: 0.027}
+    - {label: "fresh-arch-2 motif-wider (three channels and four hidden units), the v12 soup", baseline: null, value: 0.289}
+    - {label: "fresh-arch-2 dark-motif-avg-pool (a dark motif under average pooling), the v12 soup", baseline: null, value: 0.132}
     - {label: "train-arch reward, the v5 soup writing the own-answer rows (4 answers for each of 3,000 train-arch tasks; 3,074 that score 1.0, at most 2 per task, became training rows)", baseline: null, value: 0.435}
     - {label: "test-id reward, the v5 soup", baseline: 0.002, value: 1.0}
     - {label: "test-ood reward, the v5 soup", baseline: 0.002, value: 0.832}
@@ -229,10 +267,10 @@ finetune:
   checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/qwen3/weight-programming-qwen3-4b-lora-derivation.yaml"  # path of the Halo config you trained with
-  command: "for s in 1 42 2; do python scripts/training/sft.py examples/sft/qwen3/weight-programming-qwen3-4b-lora-derivation.yaml --output_dir=/mnt/halo/runs/wp-sft-v12-own-arch-seed$s/checkpoint --report_to=none --seed=$s && python scripts/after_training/merge_peft_adapters.py --adapter_dir /mnt/halo/runs/wp-sft-v12-own-arch-seed$s/checkpoint/checkpoint-943 --output_dir /mnt/halo/runs/wp-sft-v12-own-arch-seed$s/merged; done && python -m scripts.environments.weight_programming.soup --models /mnt/halo/runs/wp-sft-v12-own-arch-seed1/merged,/mnt/halo/runs/wp-sft-v12-own-arch-seed42/merged,/mnt/halo/runs/wp-sft-v12-own-arch-seed2/merged --out /mnt/halo/runs/wp-soup-v12-own-arch/merged"  # the training command you ran. Its seed goes in result.seed.
+  command: "for s in 1 42 2; do python scripts/training/sft.py examples/sft/qwen3/weight-programming-qwen3-4b-lora-derivation.yaml --output_dir=/mnt/halo/runs/wp-sft-v13-colour-count-seed$s/checkpoint --report_to=none --seed=$s && python scripts/after_training/merge_peft_adapters.py --adapter_dir /mnt/halo/runs/wp-sft-v13-colour-count-seed$s/checkpoint/checkpoint-1018 --output_dir /mnt/halo/runs/wp-sft-v13-colour-count-seed$s/merged; done && python -m scripts.environments.weight_programming.soup --models /mnt/halo/runs/wp-sft-v13-colour-count-seed1/merged,/mnt/halo/runs/wp-sft-v13-colour-count-seed42/merged,/mnt/halo/runs/wp-sft-v13-colour-count-seed2/merged --out /mnt/halo/runs/wp-soup-v13-colour-count/merged"  # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
   dataset_code: "scripts/environments/weight_programming/"  # path of the code that generated it
-  generated_with: ["modal: Qwen/Qwen3-4B-Instruct-2507 after our derivation SFT (the v5 soup)"] # models that generated the data, each as "<service>: <model>"
+  generated_with: ["modal: Qwen/Qwen3-4B-Instruct-2507 after our derivation SFT (the v5 soup), for the 3,074 own-answer rows"] # models that generated the data, each as "<service>: <model>"
   eval_command: "python -m scripts.environments.weight_programming.evaluate --model Qwen/Qwen3-4B-Instruct-2507 --splits /tmp/wp-splits --out /tmp/wp-eval"  # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "built by the eval command itself (scripts/environments/weight_programming/splits.py, checked against splits_manifest.json): 500 test-id and 600 test-ood tasks"  # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
@@ -289,32 +327,42 @@ notes: >-          # free form: anything else the judges should know
   score ours. run.command will be that eval with --limit 50 --n 1 on our checkpoint; it, finetune.checkpoint and
   finetune.dataset are filled once the Hugging Face repos exist. Its 4 minutes: 2.3 measured on one H100 on Modal
   with the model already downloaded, plus 0.5 to build the splits and about 1 for the 8 GB download. The training
-  file joins two parts in this order. The first 12,000 rows, the v5 soup's, come from derivations.py --per-family
-  2400 --limit 12000 --seed 0 --compose-steps truth-table --swap-and-not-fraction 0.5 on the train split: compose
-  rules are written as truth tables, and half the "A and not B" rows are the same task with A and B swapped, worded
-  "B appears and A does not". The other 3,074 come from the v5 soup itself. evaluate.py --split train-arch --limit
-  3000 --n 4 sampled 4 answers for each of the first 3,000 train-arch tasks, which scored 0.435, and
-  rejection_rows.py --split train-arch --turn-format plain kept the answers that score 1.0, at most 2 per task, from
-  1,637 of the tasks. train-arch holds train tasks that each change the network once: average pooling on lines, two
-  conv channels and two hidden units on motifs, a hidden layer on counts, three output classes on colour, and a
-  spare hidden unit on compose. The joined file, 15,074 rows, hashes to 5d6f0367 (the first 8 hex digits of its SHA-256) and
-  trains 943 steps; the HF dataset holds both parts and the samples they were cut from. finetune.command trains the
+  file joins three parts in this order. The first 12,000 rows come from derivations.py --per-family 2400 --limit
+  12000 --seed 0 --compose-steps truth-table --swap-and-not-fraction 0.5 --filter-steps rows --symbol-fraction 0.5
+  --color-steps roles on the train split: compose rules are written as truth tables, half the "A and not B" rows
+  are the same task with A and B swapped, each motif's filter is read row by row through the legend, half the
+  prompts draw the grid with other symbols, and each colour block's header names its role. They hash to d47c96e6.
+  The next 3,074 come from the v5 soup itself. evaluate.py --split train-arch --limit 3000 --n 4 sampled 4 answers
+  for each of the first 3,000 train-arch tasks, which scored 0.435, and rejection_rows.py --split train-arch
+  --turn-format plain kept the answers that score 1.0, at most 2 per task, from 1,637 of the tasks (6b894c9e).
+  train-arch holds train tasks that each change the network once: average pooling on lines, two conv channels and
+  two hidden units on motifs, a hidden layer on counts, three output classes on colour, and a spare hidden unit on
+  compose. The last 1,200 come from derivations.py --split train-color-count --seed 0 --color-steps roles
+  (d9095bc2): each counts the pixels of one colour against a threshold of at most 12, and the counted colour is red,
+  green or blue in equal measure, so the two uncounted channels are written as zero blocks. No row compares green
+  with blue, the pair val holds out. The joined file, 16,274 rows, hashes to 4d2b914e (the first 8 hex digits of
+  its SHA-256) and trains 1,018 steps; the HF dataset holds all three parts and the samples the own answers were cut
+  from. finetune.command trains the
   three seeds, merges each final adapter and averages the three merged models with soup.py; on Modal, modal_train.py
-  run_sft does the first two steps for one seed and modal_soup.py the last. Two rules chose the submission, each
+  run_sft does the first two steps for one seed and modal_soup.py the last. Three rules chose the submission, each
   fixed before its eval. The v5 soup replaced the v4 soup by issue #75's: the seeds' val mean above 0.960, then the
   soup's val above the v4 soup's 0.974. It scored 0.976; a bootstrap over tasks (10,000 resamples, paired) puts that
   val margin at +0.002 (95% interval -0.009 to +0.014) and the test-ood gain over the v4 soup at +0.062 (+0.044 to
-  +0.082). This soup replaced the v5 soup by issue #118's: val-arch above 0.283 and val at least 0.9662. It scored
-  0.359 and 0.974; its seeds score val-arch 0.458, 0.368 and 0.262. A bootstrap over tasks (10,000 resamples) puts
-  its val-arch interval at 0.320 to 0.398, and, paired against the v5 soup, its val change at -0.002 (-0.014 to
-  +0.009) and its test-ood change at +0.010 (+0.000 to +0.021). test-ood and the fresh splits played no part in
-  either choice. An audit of the 12,000 program rows found none that matches an eval prompt or uses a held-out kind,
-  and the hidden images come from a seed separate from the prompt's examples. The own-answer rows come only from
+  +0.082). The v12 soup replaced the v5 soup by issue #118's: val-arch above 0.283 and val at least 0.9662. It
+  scored 0.359 and 0.974, with a val-arch interval of 0.320 to 0.398. This soup replaced the v12 soup by issue
+  #124's: val at least 0.9662 and val-arch at least 0.320. It scored 0.980 and 0.462 (95% interval 0.420 to 0.503).
+  Paired against the v12 soup, its val change is +0.006 (+0.000 to +0.014), its val-arch change +0.103 (+0.068 to
+  +0.137) and its test-ood change +0.037 (+0.021 to +0.054). test-ood and the fresh splits played no part in any
+  choice. An audit of the v5 soup's 12,000 program rows found none that matches an eval prompt or uses a held-out
+  kind, and the hidden images come from a seed separate from the prompt's examples. splits.py's leak check finds no
+  eval prompt that repeats a training one and no eval task that repeats a train task, across all eleven splits, and
+  no train-color-count task is an eval task. The own-answer rows come only from
   train-arch prompts, and splits.py gives each network change to one split, so no eval split asks for a change they
   write. The derivation method is held-out-informed: v4's rows were designed after seeing which held-out axes v3
   failed, and the truth tables and swapped rows after seeing how v4 failed xor, which stays held out of training.
   v3, frozen before any of that, scores test-ood 0.655 (3 seeds: 0.692, 0.647, 0.627) and test-id 0.993. On
-  fresh-ood it scores 0.629 (0.592, 0.646, 0.650), the v4 soup 0.726, the v5 soup 0.892 and this soup 0.895. After
+  fresh-ood it scores 0.629 (0.592, 0.646, 0.650), the v4 soup 0.726, the v5 soup 0.892, the v12 soup 0.895 and this soup
+  0.869. After
   the v5 soup was submitted, six candidates were each tried under a rule fixed on the team board before its eval.
   None met its rule. One recipe reads each motif row by row through the legend, with other symbol pairs in half the
   training prompts. Its soup lifts dark motifs to 0.741 and test-ood to 0.940, but its val is 0.921. On the colour
@@ -333,36 +381,45 @@ notes: >-          # free form: anything else the judges should know
   because seed 1 ran twice, so it is a point. Before the own-answer run trained, its rule was changed on #118 to
   train all three seeds and decide on the soup alone, since one seed can't separate margins this small, and its
   runner checked the training file's hash and the 943-step count before any score. The artifacts label it
-  v12-own-arch. competition/artifacts/qwen holds, under reports/, the evaluate report behind every result point, the
+  v12-own-arch. Issue #124 then reopened colour pairs, after #96 had said there would be no third pass, because
+  the cutoff moved and the credit covered one more round. It kept the row-by-row rows (v9-rowsym-roles) for dark
+  motifs and added the colour-count rows so that red is sometimes an uncounted channel. Two things follow from
+  that. It is the third design pass shaped by val's colour pairs, so the switch rests partly on that axis. It also
+  aims at dark motifs, a test-ood axis, so it is held-out-informed. fresh-check (seed 11000), built and pinned
+  before training from the two axes it aims at, 146 dark motifs and 94 unseen colour pairs, is the clean look:
+  1.000 on the colour pairs and 0.382 on dark motifs. All three seeds trained with no per-seed gate, the runner
+  checked the 1,018-step count before the soup, and only the soup was scored. The artifacts label it
+  v13-colour-count. competition/artifacts/qwen holds, under reports/, the evaluate report behind every result point, the
   forgetting reports, the report of the v5 soup's train-arch samples and each soup's provenance. Under logs/ are the
   training, soup and eval logs with local paths redacted, and under answers/ the val and test answer files of every
-  model in the points. The answer files of the late splits, fresh-ood, fresh-arch and fresh-arch-2, stay unopened
+  model in the points. The answer files of the late splits, fresh-ood, fresh-arch, fresh-arch-2 and fresh-check, stay unopened
   until after the cutoff, as their rules say, and go to the HF dataset.
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
   It learned the networks it trained on more than the skill of writing weights, and its own answers widen that only
   where it already succeeded. fresh-arch keeps the training tasks and changes only the network asked for: average
-  pooling in place of max, a spare conv channel and hidden unit, or three output logits. There the soup scores 0.564
-  (verified best-of-3 0.629), against 0.895 on fresh-ood; the v5 soup scored 0.438. The gain is on average pooling,
-  1.000 from 0.671. The spare channel stays at 0.566 (v5 0.576) and the three-class pixel counter at 0.024 (0.013).
-  Every program-written row writes two output logits, and the own-answer rows come from the changes the v5 soup
-  could already handle: of 3,074, 6 are three-class colour and 4 are counts with a hidden layer, where it scored
-  0.096 and 0.008. Sampling its own answers cannot teach a change it almost never gets right. fresh-arch-2, three
-  changes no split trains (four output logits, a wider motif network, average pooling on dark motifs), puts the soup
-  at 0.153 (v5 0.076), with four-class counts at 0.027. Polarity-inverted (dark) motifs stay unsolved: 0.114 on
-  test-ood (v5 0.093) and 0.076 on val-arch's wider dark-motif network. The row-by-row recipe in the notes fixes most
-  of that but missed its val rule on held-out colour pairs. On fresh-ood, xnor is the weakest kind, 0.559.
-  The seeds disagree: val-arch 0.458, 0.368 and 0.262, val 0.981, 0.975 and 0.932. FlashAttention-3's backward pass
-  is not deterministic, so a fixed seed does not fix a run: #108's seed 1, trained twice on the same rows and code,
-  scored val-arch 0.187 and 0.301. The rule decided on the soup for that reason. Its val-arch interval, 0.320 to
-  0.398, clears the v5 soup's 0.283, but its test-ood gain over v5, +0.010 (95% +0.000 to +0.021), is barely above
-  zero, and its val is 0.002 lower. Training on train-arch's changes as program derivations (#108, not submitted)
-  raised fresh-arch to 0.663 in one run but lost on val-arch.
-  General ability drops (GSM8K-200 0.955 to 0.867, MMLU-200 0.778 to 0.732; the v5 soup 0.878 and 0.732). Mixing
-  the base's own chat answers back into training recovers most of that, but test-ood falls from 0.743 to 0.685 for
-  v4 seed 1. Blending the v5 soup's weights toward the base doesn't: at 3 parts to 1, GSM8K-200 rises to 0.890 and
-  MMLU-200 falls to 0.730, and at 1 to 1 the task is gone (test-ood 0.081). Training on all 20k train tasks in place
-  of 12k lowered val and test-ood. The soup is one model with no seed spread of its own. Only one base model was
-  trained.
+  pooling in place of max, a spare conv channel and hidden unit, or three output logits. There the soup scores 0.623
+  (verified best-of-3 0.670), against 0.869 on fresh-ood; the v12 soup scored 0.564 and the v5 soup 0.438. The
+  spare channel rises to 0.770 (v12 0.566), with fewer unparsable answers (17 of 225 against 54), and average
+  pooling stays at 1.000, but the three-class pixel counter is at 0.010 (0.024). Every program-written row writes
+  two output logits, and the own-answer rows come from the changes the v5 soup could already handle: of 3,074, 6 are
+  three-class colour and 4 are counts with a hidden layer. Sampling its own answers cannot teach a change it almost
+  never gets right. fresh-arch-2, three changes no split trains (four output logits, a wider motif network, average
+  pooling on dark motifs), puts the soup at 0.204 (v12 0.153): dark motifs under average pooling rise to 0.384
+  (0.132), but the wider motif network falls to 0.229 (0.289), with 187 of 258 answers unparsable, and four-class
+  counts stay at 0.019. Dark motifs are half fixed. They reach 0.371 on test-ood (v12 0.114), 0.382 on fresh-check
+  and 0.134 on val-arch's wider dark-motif network, well short of the 0.741 the row-by-row soup alone scored on
+  test-ood; we did not test which part of the mix holds that back. On fresh-ood the soup scores 0.869, below the v12
+  soup's 0.895: nor falls to 0.925 (0.985) and the fifth wording to 0.921 (1.000), and xnor is the weakest kind at
+  0.583. That split chose nothing and v12's answers to it stay unopened, so there is no paired interval for the
+  drop. The colour-count rows fix the held-out colour pair (1.000 on val and fresh-check, against 0.608 for the
+  row-by-row soup), but this is the third design pass aimed at that axis. The seeds were not scored, so the soup has
+  no seed spread to show. FlashAttention-3's backward pass is not deterministic, so a fixed seed does not fix a run:
+  #108's seed 1, trained twice on the same rows and code, scored val-arch 0.187 and 0.301. General ability drops
+  less than before but still drops: GSM8K-200 0.955 to 0.888 and MMLU-200 0.778 to 0.760 (the v12 soup 0.867 and
+  0.732). Mixing the base's own chat answers back into training recovers most of that, but test-ood falls from 0.743
+  to 0.685 for v4 seed 1. Blending the v5 soup's weights toward the base doesn't: at 3 parts to 1, GSM8K-200 rises to
+  0.890 and MMLU-200 falls to 0.730, and at 1 to 1 the task is gone (test-ood 0.081). Training on all 20k train tasks
+  in place of 12k lowered val and test-ood. Only one base model was trained.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

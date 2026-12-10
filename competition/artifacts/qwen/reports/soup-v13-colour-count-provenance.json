@@ -1,0 +1,10 @@
+{
+  "soup_of": [
+    "/mnt/halo/runs/wp-sft-v13-colour-count-seed1/merged",
+    "/mnt/halo/runs/wp-sft-v13-colour-count-seed42/merged",
+    "/mnt/halo/runs/wp-sft-v13-colour-count-seed2/merged"
+  ],
+  "method": "elementwise mean in fp32",
+  "averaged": 398,
+  "copied": 0
+}
