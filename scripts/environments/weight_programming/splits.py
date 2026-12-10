@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from scripts.environments.weight_programming.tasks import (
+    COLORS,
     NAMED_MOTIFS,
     ORIENTATIONS,
     TaskSpec,
@@ -25,6 +26,8 @@ from scripts.environments.weight_programming.tasks import (
 )
 from scripts.environments.weight_programming.tiny_cnn import Arch
 
+# train-color-count adds training tasks that count one colour, so red is sometimes a channel no count reads, and
+# fresh-check scores the dark-motif and unseen-colour-pair axes once more on tasks no selection has seen.
 # fresh-ood and fresh-arch are drawn after the first four, so they never change them; each is scored once per
 # submitted model, after selection. fresh-arch keeps the tasks of training and changes only the network a model must
 # write. The network-change splits of #108 come last: train-arch adds training tasks in changed networks, val-arch
@@ -39,6 +42,8 @@ SPLITS = {
     "val-arch": (7000, 300),
     "fresh-arch-2": (9000, 240),
     "train-arch": (8000, 6000),
+    "train-color-count": (10000, 1200),
+    "fresh-check": (11000, 240),
 }
 MANIFEST_PATH = Path(__file__).with_name("splits_manifest.json")
 TRAIN_BUCKETS = frozenset(range(7))
@@ -53,6 +58,9 @@ OOD_AXES = ("xor", "dark-motif", "held-out-motif", "kernel-5", "count-16", "para
 FRESH_AXES = ("nor", "xnor", "kernel-7", "count-20", "fresh-wording")
 FRESH_OPS = ("nor", "xnor")
 FRESH_ARCH_AXES = ("motif-avg-pool", "line-wide", "count-3-class")
+FRESH_CHECK_AXES = ("dark-motif", "unseen-color-pair")
+# At most 16 pixels of each colour, so the three tallies fit in the 8x8 interior of a 12x12 image.
+COLOR_COUNT_THRESHOLDS = tuple(n for n in TRAIN_THRESHOLDS if n <= 12)
 # Per network-change split, per axis: the family and how its network differs from the standard one (``_arch``).
 ARCH_VARIANTS = {
     "train-arch": {
@@ -75,7 +83,7 @@ ARCH_VARIANTS = {
 }
 # The standard network a new family's changes start from.
 _BASE_FAMILY = {"color3": "color", "count3": "count", "count4": "count"}
-BASE_SPLITS = ("train", "val", "test-id", "test-ood", "fresh-ood")
+BASE_SPLITS = ("train", "val", "test-id", "test-ood", "fresh-ood", "train-color-count", "fresh-check")
 PARAPHRASE_TEMPLATE = 3
 FRESH_TEMPLATE = 4
 _MOTIF_POOL = build_motif_pool()
@@ -87,6 +95,8 @@ def _arch(family: str, size: int = 12, kernel: int = 3) -> Arch:
         return Arch(in_channels=1, size=size, kernel=kernel, channels=1, pool="avg", hidden=0)
     if family == "color":
         return Arch(in_channels=3, size=size, kernel=kernel, channels=2, pool="avg", hidden=0)
+    if family == "color_count":
+        return Arch(in_channels=3, size=size, kernel=kernel, channels=1, pool="avg", hidden=0)
     if family == "compose":
         return Arch(in_channels=1, size=size, kernel=kernel, channels=2, pool="max", hidden=2)
     return Arch(in_channels=1, size=size, kernel=kernel, channels=1, pool="max", hidden=0)
@@ -273,6 +283,13 @@ def _draw_task(rng: np.random.Generator, split: str) -> TaskSpec:
     elif split == "fresh-arch":
         axis = _pick(rng, FRESH_ARCH_AXES)
         family, params, arch = _fresh_arch_task(rng, axis)
+    elif split == "train-color-count":
+        family = "color_count"
+        params = {"c": str(_pick(rng, COLORS)), "n": int(_pick(rng, COLOR_COUNT_THRESHOLDS))}
+        arch = _arch(family)
+    elif split == "fresh-check":
+        axis = _pick(rng, FRESH_CHECK_AXES)
+        family, params, arch = _val_task(rng, axis) if axis == "unseen-color-pair" else _ood_task(rng, axis)
     elif split in ARCH_VARIANTS:
         axis = _pick(rng, tuple(ARCH_VARIANTS[split]))
         family, params, arch = _arch_variant_task(rng, split, axis)
@@ -353,7 +370,7 @@ def find_leaks(records_by_split: dict[str, list[dict]]) -> list[str]:
             other = owners.setdefault(record["prompt"], record["id"])
             if other != record["id"]:
                 leaks.append(f"{record['id']} repeats the prompt of {other}")
-    for split in ("val", "test-ood", "fresh-ood", "fresh-arch", "val-arch", "fresh-arch-2"):
+    for split in ("val", "test-ood", "fresh-ood", "fresh-arch", "val-arch", "fresh-arch-2", "fresh-check"):
         for record, spec in zip(records_by_split.get(split, []), specs.get(split, []), strict=True):
             if spec.axis in ("unseen-motif", "held-out-motif") and _motifs_of(spec) <= train_motifs:
                 leaks.append(f"{record['id']} ({spec.axis}) uses only motifs seen in train")

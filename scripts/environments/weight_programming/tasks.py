@@ -18,7 +18,7 @@ from scripts.environments.weight_programming.tiny_cnn import (
     validate_weights,
 )
 
-FAMILIES = ("line", "motif", "count", "color", "compose", "dark_motif", "count3", "color3", "count4")
+FAMILIES = ("line", "motif", "count", "color", "compose", "dark_motif", "count3", "color3", "count4", "color_count")
 # Families whose classes are bins of the lit-pixel count, cut at the thresholds n1 < n2 < ...
 COUNT_BIN_FAMILIES = ("count3", "count4")
 ORIENTATIONS = ("vertical", "horizontal", "diagonal", "antidiagonal")
@@ -138,6 +138,16 @@ _TEMPLATES = {
         "Your network sorts images by how many bright pixels they have: up to {n1} is class 0, {n1_plus_one} "
         "through {n2} is class 1, and more is class 2.",
         "Tally the lit cells. A tally of {n1} or under is 0, from {n1_plus_one} to {n2} is 1, and past {n2} is 2.",
+    ),
+    "color_count": (
+        "Every lit pixel is pure red, green or blue. Output class 1 if more than {n} pixels are {c}, else 0.",
+        "Pixels are one-hot colors (red, green, blue). Class 1 when the number of {c} pixels exceeds {n}; otherwise "
+        "class 0.",
+        "Label 1 = count({c}) > {n}. Label 0 = count({c}) <= {n}. Each lit pixel has exactly one color.",
+        "Each colored cell is exactly one of red, green or blue. Say yes once there are at least {n_plus_one} {c} "
+        "cells, and no below that.",
+        "Tally only the {c} cells (every lit cell has one of the three colors). If the tally goes past {n}, answer 1; "
+        "if it stays at {n} or under, answer 0.",
     ),
     "color3": (
         "Every lit pixel is pure red, green or blue. Output class 0 if there are fewer {a} pixels than {b} pixels, "
@@ -294,6 +304,8 @@ def label_image(spec: TaskSpec, image: np.ndarray) -> int:
     if spec.family == "color":
         a, b = COLORS.index(spec.params["a"]), COLORS.index(spec.params["b"])
         return int(image[a].sum() > image[b].sum())
+    if spec.family == "color_count":
+        return int(image[COLORS.index(spec.params["c"])].sum() > spec.params["n"])
     found_a, found_b = (is_present(build_mask(p, kernel), image[0]) for p in _primitives(spec))
     return int(compose_op_value(spec.params["op"], found_a, found_b))
 
@@ -399,6 +411,12 @@ def _draw_candidate(spec: TaskSpec, want: int, rng: np.random.Generator) -> np.n
         other = next(c for c in COLORS if c not in (params["a"], params["b"]))
         counts[COLORS.index(other)] = int(rng.integers(0, 6))
         return _scatter(arch, counts, rng)
+    if spec.family == "color_count":
+        n, c = params["n"], COLORS.index(params["c"])
+        # The other colours' counts fall on both sides of n, so only the counted colour's tally gives the class.
+        counts = [int(rng.integers(0, n + 5)) for _ in COLORS]
+        counts[c] = n + 1 + int(rng.integers(0, 4)) if want else max(0, n - int(rng.integers(0, 4)))
+        return _scatter(arch, counts, rng)
     canvas = _noise_canvas(arch, rng)
     primitives = _primitives(spec)
     for _ in range(int(rng.integers(0, 3))):
@@ -464,6 +482,16 @@ def build_oracle_weights(spec: TaskSpec) -> dict[str, list]:
     if spec.family == "count":
         kernel = np.zeros((1, 1, k, k))
         kernel[0, 0, mid, mid] = 1.0
+        weights = {
+            "conv_w": kernel.tolist(),
+            "conv_b": [0.0],
+            "out_w": [[0.0], [float(arch.conv_positions)]],
+            "out_b": [params["n"] + 0.5, 0.0],
+        }
+        return _route_through_hidden(weights, arch) if arch.hidden else weights
+    if spec.family == "color_count":
+        kernel = np.zeros((1, 3, k, k))
+        kernel[0, COLORS.index(params["c"]), mid, mid] = 1.0
         weights = {
             "conv_w": kernel.tolist(),
             "conv_b": [0.0],
@@ -632,6 +660,8 @@ def build_prompt(spec: TaskSpec, symbols: Symbols | None = None) -> str:
         task = template.format(**cuts, **{f"{name}_plus_one": n + 1 for name, n in cuts.items()})
     elif spec.family in ("color", "color3"):
         task = template.format(a=params["a"], b=params["b"])
+    elif spec.family == "color_count":
+        task = template.format(c=params["c"], n=params["n"], n_plus_one=params["n"] + 1)
     elif spec.family == "compose":
         task = (
             template.format(op=OP_TEXT[params["op"]])
