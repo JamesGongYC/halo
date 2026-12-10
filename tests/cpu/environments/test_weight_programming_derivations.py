@@ -763,10 +763,6 @@ def test_the_cli_writes_train_arch_rows_and_checks_them_against_the_other_splits
     assert all(r["messages"][2]["content"].startswith("Network:") for r in rows)
 
 
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-v"]))
-
-
 def _color_count_record(colour: str) -> dict:
     record = next(r for r in build_split("train-color-count", count=20) if r["family"] == "color_count")
     spec = TaskSpec.from_json(record["task"])
@@ -792,3 +788,7 @@ def test_colour_count_rows_come_from_their_training_split(tmp_path):
     records = build_split("train-color-count", count=3)
     (tmp_path / "train-color-count.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
     assert read_training_split(tmp_path, "train-color-count") == records
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

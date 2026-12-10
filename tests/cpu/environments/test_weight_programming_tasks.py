@@ -464,10 +464,6 @@ def test_three_class_prompt_states_three_logits_and_the_tie_rule():
     assert "a tie goes to class 0" in two_class
 
 
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-v"]))
-
-
 def _color_count_image(spec: TaskSpec, counted: int, others: int) -> np.ndarray:
     image = np.zeros((3, spec.arch.size, spec.arch.size))
     border, c = spec.arch.kernel - 1, COLORS.index(spec.params["c"])
@@ -509,3 +505,7 @@ def test_fresh_check_draws_only_dark_motifs_and_unseen_colour_pairs():
             assert spec.family == "dark_motif"
         else:
             assert spec.family == "color" and (spec.params["a"], spec.params["b"]) in VAL_COLOR_PAIRS
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))
