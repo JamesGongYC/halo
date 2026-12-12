@@ -77,6 +77,13 @@ One GPU either way. Training took 34.7 minutes on one B200; the scores were meas
 merged model through vLLM, which is the hardware the manifest names. The short command in `run.command` scores 50
 `test-ood` prompts at one sample each and takes 6 minutes end to end, image pull and model load included.
 
+The adapter is published at
+[jamesgongyc/gemma-4-26b-a4b-weight-programming-lora](https://huggingface.co/jamesgongyc/gemma-4-26b-a4b-weight-programming-lora)
+and the 13,200 training rows at
+[jamesgongyc/weight-programming-derivations](https://huggingface.co/datasets/jamesgongyc/weight-programming-derivations),
+whose `eval/` folder also holds the two splits the scores were measured on. The merged model is the released
+base with that adapter applied, so the adapter carries the whole change.
+
 `competition/artifacts/gemma/` holds the evidence for the numbers above: `reports/` has the eval report of each
 model, `answers/` has every answer file behind them gzipped, so the scores can be rechecked without a GPU, and
 `logs/` has the training log and the three eval logs with local paths redacted.
@@ -94,11 +101,11 @@ model: writing a hidden layer per true case of a truth table, and inverting the 
 are the two things the derivations teach least well. `compose` is the weakest family on both splits (0.113 on
 test-ood), and it is also the largest, so the headline is held down mostly by it.
 
-One training seed was run, seed 42. The three repeats vary sampling, not training, so they bound sampling noise
-and say nothing about run-to-run variance. Only `test-id` and `test-ood` were scored; the late `fresh-*` splits
-were not. The adapter was not compared against a full fine-tune, against a larger rank, or against expert
-adapters under EP, and no soup or rejection-sampling pass was run, so this is one clean pass rather than a tuned
-result.
+One training seed was run, seed 42. The three repeats vary sampling alone, so they bound sampling noise and say
+nothing about run-to-run variance. Only `test-id` and `test-ood` were scored; the late `fresh-*` splits were
+left unopened. The adapter was never compared against a full fine-tune, a larger rank, or expert adapters under
+EP. No soup and no rejection-sampling pass were run. This is one clean pass, and a tuned result would take
+several more.
 
 ## Acknowledgment
 

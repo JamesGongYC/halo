@@ -121,19 +121,22 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "jamesgongyc/gemma-4-26b-a4b-weight-programming-lora"   # the LoRA adapter; public
+  # the merged 26B model is the base with this adapter applied, so the adapter is the whole change
+                        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/gemma4/weight-programming-gemma4-26b-a4b-lora-derivation.yaml"
                         # path of the Halo config you trained with
   command: "modal run --detach scripts/environments/weight_programming/modal_train.py::run_sft --config examples/sft/gemma4/weight-programming-gemma4-26b-a4b-lora-derivation.yaml --run-name wp-gemma4-deriv-s42 --data train-derivation.jsonl --gpu B200"
   # seed 42, set in the recipe; 1 epoch over 13,200 rows, 825 steps, 34.7 min on 1xB200
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
+  dataset: "jamesgongyc/weight-programming-derivations"   # all 13,200 rows; public
   dataset_code: "scripts/environments/weight_programming/derivations.py"
                         # path of the code that generated it
   generated_with: []    # no teacher model: every row is written by the program
                         # models that generated the data, each as "<service>: <model>"
   eval_command: "python -m scripts.environments.weight_programming.evaluate --model <model> --splits /tmp/wp-splits --out /tmp/wp-eval"
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_data: "jamesgongyc/weight-programming-derivations"
+  # eval/test-id.jsonl and eval/test-ood.jsonl in that repo, with the splits manifest they are checked against
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
