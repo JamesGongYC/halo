@@ -77,7 +77,9 @@ One GPU either way. Training took 34.7 minutes on one B200; the scores were meas
 merged model through vLLM, which is the hardware the manifest names. The short command in `run.command` scores 50
 `test-ood` prompts at one sample each and takes 6 minutes end to end, image pull and model load included.
 
-The adapter is published at
+The writeup is at
+[huggingface.co/spaces/jamesgongyc/halo-gemma4-weight-programming](https://huggingface.co/spaces/jamesgongyc/halo-gemma4-weight-programming),
+open without signing in. The adapter is published at
 [jamesgongyc/gemma-4-26b-a4b-weight-programming-lora](https://huggingface.co/jamesgongyc/gemma-4-26b-a4b-weight-programming-lora)
 and the 13,200 training rows at
 [jamesgongyc/weight-programming-derivations](https://huggingface.co/datasets/jamesgongyc/weight-programming-derivations),
