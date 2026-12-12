@@ -5,38 +5,75 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## Track
 
-- Track: <!-- for example opt-gemma or ft-gpt-oss -->
+- Track: ft-gemma
 - Model: google/gemma-4-26B-A4B-it
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
-- Team lead: <!-- @github-handle -->
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Category (optimization tracks): not an optimization track
+- Reference row (optimization tracks): none
+- Best-use tracks: <!-- modal, once a run has actually gone through it -->
+- Team lead: @armorfaye
+- Branch of the public fork that holds the final code: model/gemma
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+The model reads a visual detection task in words, plus a few example images drawn as character grids, and writes the
+literal weights of a tiny CNN that solves it. The network is then scored on hidden images. We post-train
+Gemma-4 26B-A4B with Halo LoRA SFT on derivations that a program writes, with no teacher model. Each answer reads the
+grid legend, builds each motif's matched filter row by row, works out counts and readouts step by step, writes each
+boolean rule as its truth table and then one hidden unit per class-1 case, labels every kernel block with its role
+and ends with the JSON. Every training row scores reward 1.0 by construction, and rows come only from the train
+splits.
+
+The adapter sits on the attention projections of the language model (`q/k/v/o_proj`, r=64). Gemma 4 wraps the vision
+and audio towers' projections in `Gemma4ClippableLinear`, which Halo excludes from LoRA rather than failing on, so
+the adapter lands on the language model alone; the routed experts stay frozen as released. The recipe is
+`examples/sft/gemma4/weight-programming-gemma4-26b-a4b-lora-derivation.yaml`, and it states Gemma 4's constraints
+explicitly: `moe_balancing: none` (the family has no aux-loss term and no EP bias-update path), `sdpa` attention
+(the only viable backend at `global_head_dim=512`), and no `fp32_non_ep_params`, which is refused at model load.
+
+The task kit, the data generator and the eval are in `scripts/environments/weight_programming/`, shared with this
+team's other lanes.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+<!-- The headline number without and with the change, the unit, and the conditions that fix it. Empty until the
+base model and the checkpoint have both been measured: no number goes here that was not measured. -->
 
 ## How to reproduce
 
+The splits are drawn, not committed, and `splits.py` exits if their hashes drift from `splits_manifest.json`. They
+reproduce on x86_64 Linux with the image's numpy (2.4.6); they do **not** reproduce on Windows, where every split
+drifts. Build the rows on Linux:
+
 ```bash
-# the one command from run.command in submission.yaml
+python -m scripts.environments.weight_programming.splits --out <splits>
+python -m scripts.environments.weight_programming.derivations --splits <splits> --out rows.jsonl \
+  --per-family 2400 --limit 12000 --seed 0 --compose-steps truth-table --swap-and-not-fraction 0.5 \
+  --filter-steps rows --symbol-fraction 0.5 --color-steps roles
+python -m scripts.environments.weight_programming.derivations --splits <splits> --split train-color-count \
+  --out colour-count.jsonl --seed 0 --color-steps roles
+cat rows.jsonl colour-count.jsonl > /mnt/halo/data/train-derivation.jsonl   # 13,200 rows
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+Then one seed trains and its final adapter is merged:
+
+```bash
+python scripts/training/sft.py examples/sft/gemma4/weight-programming-gemma4-26b-a4b-lora-derivation.yaml \
+  --output_dir=/mnt/halo/runs/wp-gemma4-deriv-s42/checkpoint --report_to=none --seed=42
+```
+
+On Modal, `modal_train.py run_sft --gpu B200` uploads the rows, trains and merges on one B200.
+
+<!-- GPUs it needs, the GPU type measured on, and how many minutes it takes: filled from the run. -->
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+The `weight_programming` task kit, data generator, eval and Modal launchers are this team's own shared work, first
+written for the qwen and gpt-oss lanes; this lane reuses them unchanged and adds the Gemma 4 recipe. Nothing from
+outside the team is reused, so `builds_on` is empty.
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+<!-- Where it does not help, what it costs, what was not tested: filled from the run. -->
 
 ## Acknowledgment
 

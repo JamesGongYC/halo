@@ -1,0 +1,73 @@
+# SFT of Gemma-4 26B-A4B with LoRA on the weight_programming "derivation" rows (13,200 rows, one epoch = 825 steps).
+# Completion-only loss on the assistant turn; the final adapter is saved at the last step (save_strategy: steps).
+# Launch on Modal (uploads the rows to /mnt/halo/data/, trains on one B200, merges the final adapter):
+#   modal run scripts/environments/weight_programming/modal_train.py::run_sft --config <this file> \
+#     --run-name <name> --data <local>/train-derivation.jsonl --gpu B200
+# See agent-docs/models/gemma4.md for the family's EP, precision and attention constraints.
+
+# --- Model ---
+model_name_or_path: google/gemma-4-26B-A4B-it
+# Gemma 4 has no aux-loss term and no EP bias-update path, so no active load balancing exists: state it deliberately.
+moe_balancing: none
+attn_implementation: sdpa   # only viable backend (global_head_dim=512; mem-efficient SDPA auto-forced)
+
+# --- Dataset ---
+dataset:
+- /mnt/halo/data/train-derivation.jsonl
+conversation_field: messages
+assistant_message_template: "<|turn>model\n"
+# chat_template left unset: the tokenizer's bundled template is used, as in the UltraChat example.
+
+# --- Parallelism (one GPU: pure data-parallel, no expert sharding) ---
+expert_parallel_size: 1
+# fp32_experts omitted: the attention-only adapter never touches the expert weights, and the ep1 LoRA recipe
+# (examples/grpo/environmental/gemma4/vllm/gemma4-26b-a4b-code-contests-lora-ep1.yaml) trains them in plain bf16.
+# fp32_non_ep_params omitted: refused at model load under EP.
+
+# --- LoRA (r=64, attention projections only) ---
+# Expert projections would need EP grouped adapters; attention-only stays on plain PEFT. The vision and audio
+# towers share these names but wrap them in Gemma4ClippableLinear, which Halo excludes rather than failing on
+# (tests/cpu/peft/test_lora_targets_peft_cannot_adapt.py), so the adapter lands on the language model alone.
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+
+# --- Training ---
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 4
+num_train_epochs: 1.0
+bf16: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 16
+seed: 42
+
+# --- Sequence Length & Packing ---
+max_length: 4096
+packing: false
+
+# --- Output ---
+output_dir: checkpoints/sft-weight-programming-gemma4-26b-a4b-lora
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 200
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+report_to: none
+
+# --- Data ---
+remove_unused_columns: false
+dataloader_num_workers: 0
+pad_token: <pad>

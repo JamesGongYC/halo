@@ -1,0 +1,169 @@
+{
+  "fresh-arch": {
+    "axes": {
+      "count-3-class": 74,
+      "line-wide": 75,
+      "motif-avg-pool": 91
+    },
+    "families": {
+      "count3": 74,
+      "line": 75,
+      "motif": 91
+    },
+    "records": 240,
+    "sha256": "14dfeae08e8e9d57eac99d698e6f665a1d02414a97a1fb626ad98dec3a363644"
+  },
+  "fresh-arch-2": {
+    "axes": {
+      "count-4-class": 82,
+      "dark-motif-avg-pool": 72,
+      "motif-wider": 86
+    },
+    "families": {
+      "count4": 82,
+      "dark_motif": 72,
+      "motif": 86
+    },
+    "records": 240,
+    "sha256": "3fdbcfe6fa9e8dd1ba19f1eb7a968e29fa05e7a9d63931eedb6e5001d8429cd8"
+  },
+  "fresh-check": {
+    "axes": {
+      "dark-motif": 146,
+      "unseen-color-pair": 94
+    },
+    "families": {
+      "color": 94,
+      "dark_motif": 146
+    },
+    "records": 240,
+    "sha256": "ef1c5247845c982372f4368fa25703b38eefce5a8f188687035b297471152753"
+  },
+  "fresh-ood": {
+    "axes": {
+      "count-20": 58,
+      "fresh-wording": 55,
+      "kernel-7": 65,
+      "nor": 65,
+      "xnor": 57
+    },
+    "families": {
+      "color": 10,
+      "compose": 141,
+      "count": 63,
+      "line": 72,
+      "motif": 14
+    },
+    "records": 300,
+    "sha256": "089feb528729f4f7cc6d5ea41c4a07a77003c7ccabaecc65c1c69807464a5a9a"
+  },
+  "test-id": {
+    "axes": {
+      "in-distribution": 500
+    },
+    "families": {
+      "color": 76,
+      "compose": 175,
+      "count": 51,
+      "line": 68,
+      "motif": 130
+    },
+    "records": 500,
+    "sha256": "2a062fd18e029ab21c659411140391e06a6af5c84cd922b1e4836fbf1e930983"
+  },
+  "test-ood": {
+    "axes": {
+      "count-16": 94,
+      "dark-motif": 99,
+      "held-out-motif": 97,
+      "kernel-5": 88,
+      "paraphrase": 103,
+      "xor": 119
+    },
+    "families": {
+      "color": 13,
+      "compose": 152,
+      "count": 107,
+      "dark_motif": 99,
+      "line": 100,
+      "motif": 129
+    },
+    "records": 600,
+    "sha256": "d87b86a6e43138746eb994e1580d7e60a33f1046de86dcab0af97ed5416a8f96"
+  },
+  "train": {
+    "axes": {
+      "in-distribution": 20000
+    },
+    "families": {
+      "color": 2410,
+      "compose": 6878,
+      "count": 2467,
+      "line": 2567,
+      "motif": 5678
+    },
+    "records": 20000,
+    "sha256": "94799bb60a08d6c5ab8e215a29cbd8c8d7ed363e9bfe795fa72f477f43b7bab2"
+  },
+  "train-arch": {
+    "axes": {
+      "color-3-class": 1037,
+      "compose-spare-hidden": 1544,
+      "count-hidden": 1067,
+      "line-avg-pool": 1049,
+      "motif-wide": 1303
+    },
+    "families": {
+      "color3": 1037,
+      "compose": 1544,
+      "count": 1067,
+      "line": 1049,
+      "motif": 1303
+    },
+    "records": 6000,
+    "sha256": "f22178029d9da93bffbebbf8442a589ad24b6a9a4840ebc12f48cc89c2d84113"
+  },
+  "train-color-count": {
+    "axes": {
+      "in-distribution": 1200
+    },
+    "families": {
+      "color_count": 1200
+    },
+    "records": 1200,
+    "sha256": "888060654077e9568d3daa8f8adae9bc633f8c3c704022f0243e40b648125bbb"
+  },
+  "val": {
+    "axes": {
+      "count-14": 54,
+      "kernel-4": 49,
+      "larger-image": 66,
+      "unseen-color-pair": 42,
+      "unseen-motif": 46,
+      "unseen-threshold": 43
+    },
+    "families": {
+      "color": 54,
+      "compose": 30,
+      "count": 97,
+      "line": 60,
+      "motif": 59
+    },
+    "records": 300,
+    "sha256": "6e28c3d659dccb26e2d615c185159e8b7b7935779b7c89585395cc71c0029c4d"
+  },
+  "val-arch": {
+    "axes": {
+      "color-hidden": 107,
+      "dark-motif-wide": 111,
+      "line-three-channel": 82
+    },
+    "families": {
+      "color": 107,
+      "dark_motif": 111,
+      "line": 82
+    },
+    "records": 300,
+    "sha256": "234cfdd7029e522742f62bc4aa1a8fa5575d4d2221b4f0b1b89e4775bb5dd586"
+  }
+}
