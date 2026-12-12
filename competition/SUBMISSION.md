@@ -77,6 +77,10 @@ One GPU either way. Training took 34.7 minutes on one B200; the scores were meas
 merged model through vLLM, which is the hardware the manifest names. The short command in `run.command` scores 50
 `test-ood` prompts at one sample each and takes 6 minutes end to end, image pull and model load included.
 
+`competition/artifacts/gemma/` holds the evidence for the numbers above: `reports/` has the eval report of each
+model, `answers/` has every answer file behind them gzipped, so the scores can be rechecked without a GPU, and
+`logs/` has the training log and the three eval logs with local paths redacted.
+
 ## What it builds on
 
 The `weight_programming` task kit, data generator, eval and Modal launchers are this team's own shared work, first

@@ -182,8 +182,12 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
+artifacts:          # local paths in these logs are redacted
+  - "competition/artifacts/gemma/reports"   # the eval report of each model, scores as measured
+  - "competition/artifacts/gemma/answers"   # every answer file behind those scores, gzipped
+  - "competition/artifacts/gemma/logs"      # the training log and the three eval logs
+agents:
+  - {name: "Claude Code", model: "claude-opus-5"}
 notes: ""           # free form: anything else the judges should know
 limitations: ""     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
