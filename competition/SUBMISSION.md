@@ -73,7 +73,9 @@ python scripts/training/sft.py examples/sft/gemma4/weight-programming-gemma4-26b
 
 On Modal, `modal_train.py run_sft --gpu B200` uploads the rows, trains and merges on one B200.
 
-<!-- GPUs it needs, the GPU type measured on, and how many minutes it takes: filled from the run. -->
+One GPU either way. Training took 34.7 minutes on one B200; the scores were measured on one H100 serving the
+merged model through vLLM, which is the hardware the manifest names. The short command in `run.command` scores 50
+`test-ood` prompts at one sample each and takes 6 minutes end to end, image pull and model load included.
 
 ## What it builds on
 

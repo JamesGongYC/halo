@@ -62,11 +62,11 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
+  command: "python -m scripts.environments.weight_programming.evaluate --model <checkpoint> --splits /tmp/wp-splits --split test-ood --limit 50 --n 1 --out /tmp/wp-quick"
   config: "examples/sft/gemma4/weight-programming-gemma4-26b-a4b-lora-derivation.yaml"  # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: "B200"  # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "H100"  # the scores were measured here, serving through vLLM; training ran on one B200
+  minutes: 6        # 364 s measured end to end, one H100 through Modal, image pull and model load included
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
