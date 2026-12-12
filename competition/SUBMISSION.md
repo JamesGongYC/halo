@@ -9,7 +9,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: google/gemma-4-26B-A4B-it
 - Category (optimization tracks): not an optimization track
 - Reference row (optimization tracks): none
-- Best-use tracks: <!-- modal, once a run has actually gone through it -->
+- Best-use tracks: modal
 - Team lead: @armorfaye
 - Branch of the public fork that holds the final code: model/gemma
 
