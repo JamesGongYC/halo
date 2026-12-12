@@ -35,8 +35,18 @@ team's other lanes.
 
 ## Result
 
-<!-- The headline number without and with the change, the unit, and the conditions that fix it. Empty until the
-base model and the checkpoint have both been measured: no number goes here that was not measured. -->
+On the held-out `test-ood` split, pass@1 over 600 prompts with 3 samples each, the adapter takes the model from
+0.0669 to 0.4350. On `test-id`, 500 prompts, 0.1415 to 0.4405. Base is `google/gemma-4-26B-A4B-it` unmodified;
+ours is that same model with the adapter merged in. The three samples give three measurements a side: base
+0.0565 / 0.0817 / 0.0625, ours 0.4362 / 0.4450 / 0.4239, so the gap is far wider than the spread.
+
+Sampling is temperature 0.7, top_p 0.95, max_tokens 4096, max_model_len 16384, vLLM on one H100. Reward is
+max(0, (accuracy - chance) / (1 - chance)) on hidden images, and an answer that does not parse scores 0.
+
+By axis on `test-ood`, base to ours: count-16 0.032 to 0.860, held-out-motif 0.011 to 0.600, kernel-5 0.252 to
+0.655, paraphrase 0.126 to 0.493, xor 0.000 to 0.076, dark-motif 0.010 to 0.045. Answers that do not parse fall
+from 1,582 of 1,800 to 221, so most of the gain is the model learning to emit a well-formed network at all, and
+the rest is it getting the filters right on tasks whose motifs, kernel size or wording it never saw.
 
 ## How to reproduce
 
@@ -73,7 +83,16 @@ outside the team is reused, so `builds_on` is empty.
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what was not tested: filled from the run. -->
+Two axes stay near the floor. `xor` reaches 0.076 and `dark-motif` 0.045, against 0.000 and 0.010 for the base
+model: writing a hidden layer per true case of a truth table, and inverting the polarity the grid legend implies,
+are the two things the derivations teach least well. `compose` is the weakest family on both splits (0.113 on
+test-ood), and it is also the largest, so the headline is held down mostly by it.
+
+One training seed was run, seed 42. The three repeats vary sampling, not training, so they bound sampling noise
+and say nothing about run-to-run variance. Only `test-id` and `test-ood` were scored; the late `fresh-*` splits
+were not. The adapter was not compared against a full fine-tune, against a larger rank, or against expert
+adapters under EP, and no soup or rejection-sampling pass was run, so this is one clean pass rather than a tuned
+result.
 
 ## Acknowledgment
 

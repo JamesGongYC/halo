@@ -76,18 +76,29 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "task success: pass@1 on the held-out test-ood split of the weight-programming task"
+  unit: "fraction of tasks solved"
+  baseline: 0.0669  # google/gemma-4-26B-A4B-it, unmodified
+  value: 0.4350     # the same model with our LoRA adapter merged in
+  repeats: 3        # three samples per prompt; base 0.0565/0.0817/0.0625, ours 0.4362/0.4450/0.4239
+  seed: 42
+  conditions: >-
+    600 test-ood prompts, 3 samples each, temperature 0.7, top_p 0.95, max_tokens 4096, max_model_len 16384,
+    vLLM on one H100. splits.py builds the splits and checks them against splits_manifest.json before scoring.
+    Reward is max(0, (accuracy - chance) / (1 - chance)) on hidden images; an answer that does not parse scores 0.
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {label: "test-ood (headline)", baseline: 0.0669, value: 0.4350}
+    - {label: "test-id", baseline: 0.1415, value: 0.4405}
+    - {label: "test-ood count-16", baseline: 0.032, value: 0.860}
+    - {label: "test-ood held-out-motif", baseline: 0.011, value: 0.600}
+    - {label: "test-ood kernel-5", baseline: 0.252, value: 0.655}
+    - {label: "test-ood paraphrase", baseline: 0.126, value: 0.493}
+    - {label: "test-ood xor", baseline: 0.000, value: 0.076}
+    - {label: "test-ood dark-motif", baseline: 0.010, value: 0.045}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -114,13 +125,14 @@ finetune:
                         # make it public for your final submission.
   recipe: "examples/sft/gemma4/weight-programming-gemma4-26b-a4b-lora-derivation.yaml"
                         # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
+  command: "modal run --detach scripts/environments/weight_programming/modal_train.py::run_sft --config examples/sft/gemma4/weight-programming-gemma4-26b-a4b-lora-derivation.yaml --run-name wp-gemma4-deriv-s42 --data train-derivation.jsonl --gpu B200"
+  # seed 42, set in the recipe; 1 epoch over 13,200 rows, 825 steps, 34.7 min on 1xB200
   dataset: ""           # where your FULL training dataset is, on HuggingFace
   dataset_code: "scripts/environments/weight_programming/derivations.py"
                         # path of the code that generated it
   generated_with: []    # no teacher model: every row is written by the program
                         # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_command: "python -m scripts.environments.weight_programming.evaluate --model <model> --splits /tmp/wp-splits --out /tmp/wp-eval"
   eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
