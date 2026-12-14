@@ -149,6 +149,12 @@ logs, with local paths redacted. `answers/` has the val and test answer files of
 scores can be checked without a GPU. The answer files of the late splits and `fresh-check` stay unopened until after
 the cutoff, as their rules say, and go to the HF dataset.
 
+The writeup is at
+[huggingface.co/spaces/jamesgongyc/halo-qwen3-weight-programming](https://huggingface.co/spaces/jamesgongyc/halo-qwen3-weight-programming),
+open without signing in. The soup's weights and the training rows are still to go up on HuggingFace: they sit on
+the Modal workspace they were trained in, and `finetune.checkpoint` and `finetune.dataset` stay empty until that
+upload runs.
+
 ## How to reproduce
 
 Generation needs vLLM, so the eval runs in `public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0`. It builds the frozen splits
