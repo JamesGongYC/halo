@@ -83,8 +83,9 @@ open without signing in. The adapter is published at
 [jamesgongyc/gemma-4-26b-a4b-weight-programming-lora](https://huggingface.co/jamesgongyc/gemma-4-26b-a4b-weight-programming-lora)
 and the 13,200 training rows at
 [jamesgongyc/weight-programming-derivations](https://huggingface.co/datasets/jamesgongyc/weight-programming-derivations),
-whose `eval/` folder also holds the two splits the scores were measured on. The merged model is the released
-base with that adapter applied, so the adapter carries the whole change.
+whose `eval/` folder also holds the two splits the scores were measured on. The merged model, the released base with that adapter applied, is published at
+[jamesgongyc/gemma-4-26b-a4b-weight-programming](https://huggingface.co/jamesgongyc/gemma-4-26b-a4b-weight-programming);
+it is what the reproduction command scores, because the eval path loads a whole model and not an adapter.
 
 `competition/artifacts/gemma/` holds the evidence for the numbers above: `reports/` has the eval report of each
 model, `answers/` has every answer file behind them gzipped, so the scores can be rechecked without a GPU, and

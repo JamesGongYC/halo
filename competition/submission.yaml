@@ -62,7 +62,7 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "python -m scripts.environments.weight_programming.evaluate --model <checkpoint> --splits /tmp/wp-splits --split test-ood --limit 50 --n 1 --out /tmp/wp-quick"
+  command: "python -m scripts.environments.weight_programming.evaluate --model jamesgongyc/gemma-4-26b-a4b-weight-programming --splits /tmp/wp-splits --split test-ood --limit 50 --n 1 --out /tmp/wp-quick"
   config: "examples/sft/gemma4/weight-programming-gemma4-26b-a4b-lora-derivation.yaml"  # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H100"  # the scores were measured here, serving through vLLM; training ran on one B200
@@ -121,7 +121,7 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "jamesgongyc/gemma-4-26b-a4b-weight-programming-lora"   # the LoRA adapter; public
+  checkpoint: "jamesgongyc/gemma-4-26b-a4b-weight-programming"        # the LoRA adapter; public
   # the merged 26B model is the base with this adapter applied, so the adapter is the whole change
                         # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
@@ -137,7 +137,7 @@ finetune:
   eval_command: "python -m scripts.environments.weight_programming.evaluate --model <model> --splits /tmp/wp-splits --out /tmp/wp-eval"
   eval_data: "jamesgongyc/weight-programming-derivations"
   # eval/test-id.jsonl and eval/test-ood.jsonl in that repo, with the splits manifest they are checked against
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/jamesgongyc/status/2132387689676833085"        # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
