@@ -66,7 +66,7 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
+  command: "python -m scripts.environments.weight_programming.splits --out /tmp/wp-splits && modal run -m scripts.environments.weight_programming.modal_generate --splits /tmp/wp-splits --out /tmp/wp-quick --model jamesgongyc/inkling2-mini-weight-programming --engine inkling2-loop --split test-ood --limit 50 --n 1 --max-tokens 4096 --max-model-len 8192 && python -m scripts.environments.weight_programming.evaluate --answers /tmp/wp-quick --splits /tmp/wp-splits --split test-ood --limit 50 --out /tmp/wp-quick"        # ONE command that reproduces your result
   config: ""        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "B200"  # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
@@ -148,7 +148,7 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "jamesgongyc/inkling2-mini-weight-programming"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/inkling2/weight-programming-inkling2-mini-lora-derivation.yaml"  # path of the Halo config you trained with
   command: "python scripts/training/sft.py examples/sft/inkling2/weight-programming-inkling2-mini-lora-derivation.yaml --output_dir=/mnt/halo/runs/inkling-mini-deriv-v4-4k-s42/checkpoint --report_to=none --seed=42 && modal run -m scripts.environments.weight_programming.modal_merge_inkling2_loop_adapter --adapter /mnt/halo/runs/inkling-mini-deriv-v4-4k-s42/checkpoint/checkpoint-250 --out /mnt/halo/runs/inkling-mini-deriv-v4-4k-s42/merged-native"  # the training command you ran. Its seed goes in result.seed.
