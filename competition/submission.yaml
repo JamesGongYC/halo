@@ -152,12 +152,12 @@ finetune:
                         # make it public for your final submission.
   recipe: "examples/sft/inkling2/weight-programming-inkling2-mini-lora-derivation.yaml"  # path of the Halo config you trained with
   command: "python scripts/training/sft.py examples/sft/inkling2/weight-programming-inkling2-mini-lora-derivation.yaml --output_dir=/mnt/halo/runs/inkling-mini-deriv-v4-4k-s42/checkpoint --report_to=none --seed=42 && modal run -m scripts.environments.weight_programming.modal_merge_inkling2_loop_adapter --adapter /mnt/halo/runs/inkling-mini-deriv-v4-4k-s42/checkpoint/checkpoint-250 --out /mnt/halo/runs/inkling-mini-deriv-v4-4k-s42/merged-native"  # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
+  dataset: "jamesgongyc/weight-programming-rows-inkling"        # where your FULL training dataset is, on HuggingFace
   dataset_code: "scripts/environments/weight_programming/derivations.py"  # path of the code that generated it
   generated_with: []    # models that generated the data, each as "<service>: <model>"
   eval_command: "python -m scripts.environments.weight_programming.splits --out /tmp/wp-splits && modal run -m scripts.environments.weight_programming.modal_generate --splits /tmp/wp-splits --out /tmp/wp-eval --model thinkingmachines/Inkling-2-Mini --engine inkling2-loop --split val,test-id,test-ood --max-tokens 16384 --max-model-len 20480 && python -m scripts.environments.weight_programming.evaluate --answers /tmp/wp-eval --splits /tmp/wp-splits --split val,test-id,test-ood --out /tmp/wp-eval"  # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "built by splits.py (scripts/environments/weight_programming/splits.py, checked against splits_manifest.json): 300 val, 500 test-id and 600 test-ood tasks, plus 300 fresh-ood tasks"  # where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/jamesgongyc/status/2132388012147556430"        # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
