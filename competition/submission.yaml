@@ -66,7 +66,7 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
+  command: "python -m scripts.environments.weight_programming.evaluate --model jamesgongyc/gptoss-20b-weight-programming-soup --splits /tmp/wp-splits --split test-ood --limit 50 --n 1 --max-tokens 16384 --max-model-len 20480 --out /tmp/wp-quick"        # ONE command that reproduces your result
   config: ""        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H100"  # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
@@ -177,11 +177,11 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "jamesgongyc/gptoss-20b-weight-programming-soup"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/gptoss/weight-programming-gptoss-20b-lora-rft-gen.yaml"  # path of the Halo config you trained with
   command: "python scripts/training/sft.py examples/sft/gptoss/weight-programming-gptoss-20b-lora-rft-gen.yaml --output_dir=/mnt/halo/runs/gptoss-gen-s1/checkpoint --report_to=none --seed=1"  # the training command you ran. Its seed goes in result.seed. The same command ran with seeds 42 and 2, then soup.py averaged the three (notes).
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
+  dataset: "jamesgongyc/weight-programming-rft-gen-gptoss"        # where your FULL training dataset is, on HuggingFace
   dataset_code: "scripts/environments/weight_programming/rejection_rows.py"  # path of the code that generated it
   generated_with: ["modal: openai/gpt-oss-20b", "modal: openai/gpt-oss-20b after our round 1 RFT (the round 1 soup)"]  # models that generated the data, each as "<service>: <model>"
   eval_command: "python -m scripts.environments.weight_programming.evaluate --model openai/gpt-oss-20b --splits /tmp/wp-splits --max-tokens 16384 --max-model-len 20480 --out /tmp/wp-eval"  # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
